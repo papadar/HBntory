@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="style.css">
+    <title>Staff Login | Products and Stock</title>
+</head>
+<body>
+    <header class="site-header">
+        <a class="logo" href="index.html" aria-label="Products and Stock home">LOGO</a>
+        <nav aria-label="Main navigation">
+            <ul>
+                <li><a href="index.html">Home</a></li>
+                <li><a href="login.html" aria-current="page">Login</a></li>
+                <li><a href="admin.html">Admin</a></li>
+            </ul>
+        </nav>
+    </header>
+    <main class="login-main">
+        <section class="login-card" aria-labelledby="login-heading">
+            <h1 id="login-heading">Staff Login</h1>
+            <form class="login-form" action="/login" method="post">
+                <div class="form-field">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" name="username" autocomplete="username" required>
+                </div>
+                <div class="form-field">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" autocomplete="current-password" required>
+                </div>
+                <button type="submit">Sign in</button>
+            </form>
+            <a class="back-home" href="index.html">Back to Home</a>
+        </section>
+    </main>
+    <footer class="site-footer">
+        <a class="logo" href="index.html" aria-label="Products and Stock home">LOGO</a>
+    </footer>
+</body>
+</html>
