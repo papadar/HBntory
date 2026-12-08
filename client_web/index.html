@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="style.css">
+    <title>Products and Stock</title>
+</head>
+<body>
+    <header class="site-header">
+        <a class="logo" href="index.html" aria-label="Products and Stock home">LOGO</a>
+        <nav aria-label="Main navigation">
+            <ul>
+                <li><a href="index.html" aria-current="page">Home</a></li>
+                <li><a href="login.html">Login</a></li>
+                <li><a href="admin.html">Admin</a></li>
+            </ul>
+        </nav>
+    </header>
+    <main>
+        <h1>Ask about products and stock</h1>
+        <form role="search" action="/search" method="get" class="search-form">
+            <label for="site-search" class="visually-hidden">Ask a question about products and stock</label>
+            <textarea id="site-search" name="q" placeholder="Ask a question..." required></textarea>
+            <section class="try-asking" aria-labelledby="try-asking-heading">
+                <h2 id="try-asking-heading">Try asking</h2>
+                <ul class="prompt-chips">
+                    <li>Which branches have product X in stock?</li>
+                    <li>What products are available at branch Y?</li>
+                    <li>Can one branch fill this order: 3 of X, 2 of Y, and 4 of Z?</li>
+                </ul>
+            </section>
+            <button type="submit">Ask AI</button>
+        </form>
+        <section class="answer-panel" aria-label="Answer"></section>
+    </main>
+    <footer class="site-footer">
+        <a class="logo" href="index.html" aria-label="Products and Stock home">LOGO</a>
+    </footer>
+</body>
+</html>
