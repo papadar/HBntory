@@ -1,0 +1,40 @@
+# ============================================================
+# HBntory - docker-compose.yml
+# Starts every service with one command: docker compose up -d
+# Containers reach each other by service name (e.g. "db").
+# ============================================================
+
+services:
+
+  # ---------- Relational Database (owner: Aladar) ----------
+  # PostgreSQL stores users, branches and stock. No product details.
+  db:
+    image: postgres:16            # Official PostgreSQL image, version 16
+    env_file: .env                # Loads POSTGRES_DB / USER / PASSWORD from our private .env
+    volumes:
+      - db_data:/var/lib/postgresql/data   # Keeps data when the container stops or rebuilds
+    ports:
+      - "5432:5432"               # "your computer:container" - lets us inspect the DB while developing
+    healthcheck:                  # Docker checks the DB is ready, not just started
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s                # Check every 5 seconds
+      timeout: 5s                 # One check fails if it takes longer than 5 seconds
+      retries: 5                  # Unhealthy after 5 failures in a row
+
+  # ---------- External Product API (provided by Holberton) ----------
+  # Read-only product catalog. Built from the Holberton repo's Dockerfile.
+  # Browser: http://localhost:5001   Other containers: http://product-api:5000
+  product-api:
+    build: https://github.com/hbtn-edu/hbntory-products-api.git
+    ports:
+      - "5001:5000"               # API listens on 5000 inside; we open it on 5001
+
+  # ---------- Still to add ----------
+  # mcp-server   (Lucas)  - Product MCP Server
+  # backoffice   (Aladar) - Backoffice Service
+  # ai-service   (Tyren)  - AI Query Service
+  # client-web   (Tyren)  - Client Web Interface
+
+# Named storage that Docker manages for the database (used by db above)
+volumes:
+  db_data:
