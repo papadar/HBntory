@@ -6,8 +6,8 @@ import os
 import sys
 from pathlib import Path
 
-import bcrypt
 import psycopg
+from argon2 import PasswordHasher
 from dotenv import load_dotenv
 
 USER_TYPES = ("admin", "manager", "staff")
@@ -57,9 +57,8 @@ def main():
                     (sku, QUANTITY, branch_name),
                 )
 
-        password_hash = bcrypt.hashpw(
-            admin_password.encode(), bcrypt.gensalt()
-        ).decode()
+        # PasswordHasher uses Argon2id by default and salts each hash.
+        password_hash = PasswordHasher().hash(admin_password)
         conn.execute(
             "INSERT INTO users "
             "(username, password_hash, user_type_id, branch_id) "
