@@ -33,7 +33,7 @@ def call_product_api(path, params=None):
     On any failure, return a dictionary with an "error" key instead of
     crashing, so the agent can tell the user the data is unavailable.
     """
-    url = f"{PRODUCT_API_URL}{path}"
+    url = f"{PRODUCT_API_URL.rstrip('/')}{path}"
     try:
         response = httpx.get(url, params=params, timeout=REQUEST_TIMEOUT)
     except httpx.TimeoutException:

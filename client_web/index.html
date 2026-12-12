@@ -42,8 +42,31 @@
         const questionInput = document.querySelector("#site-search");
         const askButton = form.querySelector("button[type='submit']");
         const conversation = document.querySelector("#ai-answer");
-        const agentUrl = "http://127.0.0.1:8000/run_sse";
-        const sessionId = crypto.randomUUID();
+        // Docker uses the same-origin proxy; Live Server can use local ADK.
+        const agentBase = ["5500", "5501"].includes(location.port)
+            ? "http://127.0.0.1:8000"
+            : "/ai";
+        const agentUrl = agentBase + "/run_sse";
+        let sessionId;
+        let sessionCreated = false;
+
+        async function ensureSession() {
+            if (sessionCreated) return;
+            const response = await fetch(
+                agentBase + "/apps/my_agent/users/website-test/sessions",
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({}),
+                },
+            );
+            if (!response.ok) {
+                throw new Error("Session creation failed: HTTP " + response.status);
+            }
+            sessionId = (await response.json()).id;
+            if (!sessionId) throw new Error("ADK returned no session ID");
+            sessionCreated = true;
+        }
 
         function addMessage(speaker, text) {
             const message = document.createElement("p");
@@ -71,8 +94,8 @@
                 if (!payload || payload === "[DONE]") return;
 
                 const event = JSON.parse(payload);
-                if (event.errorCode || event.errorMessage) {
-                    throw new Error(event.errorMessage ?? event.errorCode);
+                if (event.error || event.errorCode || event.errorMessage) {
+                    throw new Error(event.errorMessage ?? event.error ?? event.errorCode);
                 }
                 if (event.content?.role !== "model") return;
 
@@ -116,6 +139,7 @@
             const reply = addMessage("AI", "Waiting for the agent...");
 
             try {
+                await ensureSession();
                 const response = await fetch(agentUrl, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -134,7 +158,7 @@
                 await readAgentReply(response, reply);
             } catch (error) {
                 console.error("Ask AI request failed", error);
-                const notice = "Reply interrupted. Check that the local ADK server is running.";
+                const notice = "Reply interrupted: " + error.message;
                 reply.textContent = reply.textContent === "Waiting for the agent..."
                     ? notice
                     : reply.textContent + "\n" + notice;
