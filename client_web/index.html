@@ -32,10 +32,140 @@
             </section>
             <button type="submit">Ask AI</button>
         </form>
-        <section class="answer-panel" aria-label="Answer"></section>
+        <section id="ai-answer" class="answer-panel" aria-label="Conversation" role="log"></section>
     </main>
     <footer class="site-footer">
         <a class="logo" href="index.html" aria-label="Products and Stock home">LOGO</a>
     </footer>
+    <script>
+        const form = document.querySelector(".search-form");
+        const questionInput = document.querySelector("#site-search");
+        const askButton = form.querySelector("button[type='submit']");
+        const conversation = document.querySelector("#ai-answer");
+        // Docker uses the same-origin proxy; Live Server can use local ADK.
+        const agentBase = ["5500", "5501"].includes(location.port)
+            ? "http://127.0.0.1:8000"
+            : "/ai";
+        const agentUrl = agentBase + "/run_sse";
+        let sessionId;
+        let sessionCreated = false;
+
+        async function ensureSession() {
+            if (sessionCreated) return;
+            const response = await fetch(
+                agentBase + "/apps/my_agent/users/website-test/sessions",
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({}),
+                },
+            );
+            if (!response.ok) {
+                throw new Error("Session creation failed: HTTP " + response.status);
+            }
+            sessionId = (await response.json()).id;
+            if (!sessionId) throw new Error("ADK returned no session ID");
+            sessionCreated = true;
+        }
+
+        function addMessage(speaker, text) {
+            const message = document.createElement("p");
+            const label = document.createElement("strong");
+            const content = document.createElement("span");
+            label.textContent = speaker + ": ";
+            content.textContent = text;
+            message.append(label, content);
+            conversation.append(message);
+            return content;
+        }
+
+        async function readAgentReply(response, reply) {
+            if (!response.body) throw new Error("ADK returned no response stream");
+
+            let pending = "";
+            let text = "";
+            const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+
+            function handleEvent(frame) {
+                const payload = frame.split(/\r?\n/)
+                    .filter(line => line.startsWith("data:"))
+                    .map(line => line.slice(5).replace(/^ /, ""))
+                    .join("\n");
+                if (!payload || payload === "[DONE]") return;
+
+                const event = JSON.parse(payload);
+                if (event.error || event.errorCode || event.errorMessage) {
+                    throw new Error(event.errorMessage ?? event.error ?? event.errorCode);
+                }
+                if (event.content?.role !== "model") return;
+
+                const chunk = (event.content.parts ?? [])
+                    .filter(part => typeof part.text === "string" && !part.thought)
+                    .map(part => part.text)
+                    .join("");
+                if (!chunk) return;
+
+                text = event.partial ? text + chunk : chunk;
+                reply.textContent = text;
+            }
+
+            try {
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+
+                    const frames = (pending + value).split(/\r?\n\r?\n/);
+                    pending = frames.pop();
+                    frames.forEach(handleEvent);
+                }
+                if (pending.trim()) handleEvent(pending);
+                if (!text.trim()) reply.textContent = "The agent returned no text reply.";
+            } finally {
+                await reader.cancel().catch(() => {});
+                reader.releaseLock();
+            }
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const question = questionInput.value.trim();
+            if (!question || askButton.disabled) return;
+
+            askButton.disabled = true;
+            questionInput.value = "";
+            questionInput.focus();
+            addMessage("You", question);
+            const reply = addMessage("AI", "Waiting for the agent...");
+
+            try {
+                await ensureSession();
+                const response = await fetch(agentUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        appName: "my_agent",
+                        userId: "website-test",
+                        sessionId,
+                        newMessage: { role: "user", parts: [{ text: question }] },
+                        streaming: true,
+                    }),
+                });
+
+                if (!response.ok) {
+                    throw new Error("ADK returned HTTP " + response.status);
+                }
+                await readAgentReply(response, reply);
+            } catch (error) {
+                console.error("Ask AI request failed", error);
+                const notice = "Reply interrupted: " + error.message;
+                reply.textContent = reply.textContent === "Waiting for the agent..."
+                    ? notice
+                    : reply.textContent + "\n" + notice;
+            } finally {
+                askButton.disabled = false;
+            }
+        });
+    </script>
 </body>
 </html>
