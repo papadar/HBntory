@@ -1,0 +1,5 @@
+# Libraries for the Product MCP Server
+# Install with: pip install -r requirements.txt
+
+mcp==2.3.0      # Official Model Context Protocol Python SDK - builds the MCP server and its tools
+httpx==0.29.0   # HTTP client - lets the server call the Product API
