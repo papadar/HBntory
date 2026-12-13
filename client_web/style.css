@@ -167,6 +167,8 @@ textarea:focus-visible {
 }
 
 .answer-panel {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   background: var(--surface-background);
   margin-top: 32px;
   min-height: 154px;

@@ -15,7 +15,7 @@ services:
       - db_data:/var/lib/postgresql/data   # Keeps data when the container stops or rebuilds
       - ./backoffice/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro   # Creates tables on first start
     ports:
-      - "5432:5432"               # "your computer:container" - lets us inspect the DB while developing
+      - "127.0.0.1:5432:5432"     # Local development access only
     healthcheck:                  # Docker checks the DB is ready, not just started
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s                # Check every 5 seconds
@@ -28,14 +28,66 @@ services:
   product-api:
     build: https://github.com/hbtn-edu/hbntory-products-api.git
     ports:
-      - "5001:5000"               # API listens on 5000 inside; we open it on 5001
+      - "127.0.0.1:5001:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 5
+
+  mcp-server:
+    build: ./product_mcp_server
+    environment:
+      PRODUCT_API_URL: http://product-api:5000
+      MCP_PORT: "8001"
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      product-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8001), timeout=5).close()"]
+      interval: 10s
+      timeout: 6s
+      retries: 5
+
+  ai-service:
+    build: ./ai_service
+    environment:
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      MCP_SERVER_URL: http://mcp-server:8001/mcp
+      AGENT_CONTEXT_LENGTH: ${AGENT_CONTEXT_LENGTH:-16384}
+      AGENT_TEMPERATURE: ${AGENT_TEMPERATURE:-}
+      AGENT_MAX_OUTPUT_TOKENS: ${AGENT_MAX_OUTPUT_TOKENS:-}
+      AGENT_SEED: ${AGENT_SEED:-}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - agent_sessions:/app/agents/my_agent/.adk
+    depends_on:
+      mcp-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      start_period: 30s
+      retries: 5
+
+  client-web:
+    build: ./client_web
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      ai-service:
+        condition: service_healthy
 
   # ---------- Still to add ----------
-  # mcp-server   (Lucas)  - Product MCP Server
   # backoffice   (Aladar) - Backoffice Service
-  # ai-service   (Tyren)  - AI Query Service
-  # client-web   (Tyren)  - Client Web Interface
 
 # Named storage that Docker manages for the database (used by db above)
 volumes:
   db_data:
+  agent_sessions:
