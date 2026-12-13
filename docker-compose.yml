@@ -14,6 +14,7 @@ services:
     volumes:
       - db_data:/var/lib/postgresql/data   # Keeps data when the container stops or rebuilds
       - ./backoffice/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro   # Creates tables on first start
+      - ./product_mcp_server/db/02-mcp-readonly-user.sh:/docker-entrypoint-initdb.d/02-mcp-readonly-user.sh:ro   # Creates the MCP server's read-only user
     ports:
       - "127.0.0.1:5432:5432"     # Local development access only
     healthcheck:                  # Docker checks the DB is ready, not just started
