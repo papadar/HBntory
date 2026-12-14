@@ -160,8 +160,15 @@ def get_stock_by_product(sku: str) -> dict:
 
 @mcp.tool()
 def get_stock_by_branch(branch_name: str, include_out_of_stock: bool = False) -> dict:
-    """List the products a branch has in stock. Returns the SKU and quantity of each product.
-    Use list_branches if unsure of the exact name", plus what include_out_of_stock does."""
+    """List the products a branch has in stock.
+
+    eg:
+        branch_name: The branch's name, for example "Geelong" (not case-sensitive).
+                     Use list_branches if unsure of the exact name.
+        include_out_of_stock: Set to true to also list products with quantity 0.
+
+    Returns the SKU and quantity of each product. Use get_product for product names.
+    """
     branch = run_query(
         "SELECT branch_id, branch_name FROM branches WHERE LOWER(branch_name) = LOWER(%s)",
         (branch_name.strip(),),
@@ -195,6 +202,10 @@ class OrderItem(BaseModel):
 @mcp.tool()
 def find_branches_for_order(items: list[OrderItem]) -> dict:
     """Find which branch or branches can supply a whole order.
+
+        eg:
+        items: The products and quantities wanted, for example
+               [{"sku": "HB-LAP-1001", "quantity": 3}, {"sku": "HB-KBD-4101", "quantity": 2}].
 
     Returns:
         branches_with_everything: branches that can supply every item on their own.
