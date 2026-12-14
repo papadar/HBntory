@@ -50,6 +50,8 @@ services:
     depends_on:
       product-api:
         condition: service_healthy
+      db:                                           # Wait for the database too
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8001), timeout=5).close()"]
       interval: 10s

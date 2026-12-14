@@ -34,7 +34,7 @@ DB_SETTINGS = {
 mcp = MCPServer(
     name="hbntory-products",
     instructions=(
-        "Tools for HBntory product information. "
+        "Tools for HBntory product and branch stock information. "
         "Only use the data these tools return. "
         "If a tool returns an error, tell the user the information is unavailable."
     ),
@@ -137,6 +137,9 @@ def list_branches() -> dict:
 @mcp.tool()
 def get_stock_by_product(sku: str) -> dict:
     """Show how many units of one product each branch holds.
+
+    Use list_products or get_product first if you only know the name.
+
     Returns each branch that stocks the product with its quantity
     (0 means the branch normally carries it but is sold out), and the total."""
     rows = run_query(
@@ -157,7 +160,8 @@ def get_stock_by_product(sku: str) -> dict:
 
 @mcp.tool()
 def get_stock_by_branch(branch_name: str, include_out_of_stock: bool = False) -> dict:
-    """List the products a branch has in stock. Returns the SKU and quantity of each product."""
+    """List the products a branch has in stock. Returns the SKU and quantity of each product.
+    Use list_branches if unsure of the exact name", plus what include_out_of_stock does."""
     branch = run_query(
         "SELECT branch_id, branch_name FROM branches WHERE LOWER(branch_name) = LOWER(%s)",
         (branch_name.strip(),),
