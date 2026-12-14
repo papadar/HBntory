@@ -7,6 +7,7 @@ return the results. The agent never calls the Product API directly.
 """
 
 import os
+import re
 
 import httpx
 import psycopg
@@ -18,6 +19,10 @@ from mcp.server.mcpserver import MCPServer
 PRODUCT_API_URL = os.getenv("PRODUCT_API_URL", "http://localhost:5001")
 MCP_PORT = int(os.getenv("MCP_PORT", "8001"))
 REQUEST_TIMEOUT = 10  # seconds to wait for the Product API before giving up
+
+# A product identifier is a number (1) or a SKU: groups of letters or digits joined by dashes
+# (HB-LAP-1001). Anything else is rejected before calling the Product API.
+VALID_PRODUCT_ID = re.compile(r"[0-9]+|[A-Za-z0-9]+(-[A-Za-z0-9]+)+")
 
 # Database connection for the read-only stock tools.
 # MCP_DB_USER can only SELECT from branches and branch_stock.
@@ -59,7 +64,10 @@ def call_product_api(path, params=None):
         return {"error": "not_found", "message": "Product not found."}
     if response.status_code != 200:
         return {"error": "api_error", "message": f"The Product API returned status {response.status_code}."}
-    return response.json()
+    try:
+        return response.json()
+    except ValueError:
+        return {"error": "invalid_response", "message": "The Product API returned data that could not be read."}
 
 
 @mcp.tool()
@@ -105,7 +113,13 @@ def get_product(product_id_or_sku: str) -> dict:
     Returns every field the Product API has for that product, including
     description, price, tags and supplier details.
     """
-    return call_product_api(f"/api/v1/products/{product_id_or_sku}")
+    identifier = product_id_or_sku.strip()
+    if not VALID_PRODUCT_ID.fullmatch(identifier):
+        return {
+            "error": "invalid_identifier",
+            "message": "Give a numeric product id (for example 1) or a SKU (for example HB-LAP-1001).",
+        }
+    return call_product_api(f"/api/v1/products/{identifier}")
 
 
 def run_query(sql, params=None):
@@ -203,15 +217,17 @@ class OrderItem(BaseModel):
 def find_branches_for_order(items: list[OrderItem]) -> dict:
     """Find which branch or branches can supply a whole order.
 
-        eg:
+    eg:
         items: The products and quantities wanted, for example
                [{"sku": "HB-LAP-1001", "quantity": 3}, {"sku": "HB-KBD-4101", "quantity": 2}].
 
     Returns:
         branches_with_everything: branches that can supply every item on their own.
-        suggested_branches: if no single branch can, a small set of branches that
-            together cover the order (each item comes whole from one branch).
-        items_not_available: items no single branch has enough of.
+        suggested_branches: if no single branch can, the branches to visit and exactly
+            how many of each product to get at each one. A product may be split
+            across branches when no single branch has enough of it.
+        items_not_available: products that all branches together don't have enough of,
+            with how many exist in total.
         details: what each branch holds for each item.
     """
     if not items:
@@ -248,7 +264,7 @@ def find_branches_for_order(items: list[OrderItem]) -> dict:
         branch for branch, skus in can_supply.items() if skus == set(wanted)
     )
 
-        # plan[branch][sku] = how many to collect from that branch
+    # plan[branch][sku] = how many to collect from that branch
     plan = {}
     not_available = []
 
@@ -291,7 +307,7 @@ def find_branches_for_order(items: list[OrderItem]) -> dict:
         }
         for branch, items_here in plan.items()
     ]
-    
+
     details = [
         {
             "branch_name": branch,
@@ -307,10 +323,9 @@ def find_branches_for_order(items: list[OrderItem]) -> dict:
         "order": [{"sku": sku, "quantity": qty} for sku, qty in wanted.items()],
         "branches_with_everything": branches_with_everything,
         "suggested_branches": suggested,
-        "items_not_available": sorted(remaining) if not branches_with_everything else [],
+        "items_not_available": not_available,
         "details": details,
     }
-
 
 if __name__ == "__main__":
     mcp.run(transport="streamable-http", host="0.0.0.0", port=MCP_PORT)
