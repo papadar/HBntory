@@ -9,20 +9,20 @@ services:
   # ---------- Relational Database (owner: Aladar) ----------
   # PostgreSQL stores users, branches and stock. No product details.
   db:
-    image: postgres:16            # Official PostgreSQL image, version 16
-    env_file: .env                # Loads POSTGRES_DB / USER / PASSWORD from our private .env
+    build:
+      context: .
+      dockerfile: db.Dockerfile
+    env_file: .env
     volumes:
-      - db_data:/var/lib/postgresql/data   # Keeps data when the container stops or rebuilds
-      - ./backoffice/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro   # Creates tables on first start
-      - ./product_mcp_server/db/02-mcp-readonly-user.sh:/docker-entrypoint-initdb.d/02-mcp-readonly-user.sh:ro   # Creates the MCP server's read-only user
+      - db_data:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:5432:5432"     # Local development access only
-    healthcheck:                  # Docker checks the DB is ready, not just started
+      - "127.0.0.1:5432:5432"
+    healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s                # Check every 5 seconds
-      timeout: 5s                 # One check fails if it takes longer than 5 seconds
-      retries: 5                  # Unhealthy after 5 failures in a row
-
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      
   # ---------- External Product API (provided by Holberton) ----------
   # Read-only product catalog. Built from the Holberton repo's Dockerfile.
   # Browser: http://localhost:5001   Other containers: http://product-api:5000
@@ -91,8 +91,27 @@ services:
       ai-service:
         condition: service_healthy
 
-  # ---------- Still to add ----------
-  # backoffice   (Aladar) - Backoffice Service
+  # ---------- Backoffice Service (owner: Aladar) ----------
+  # Authenticated internal web app. Open http://localhost:8002
+  backoffice:
+    build: ./backoffice
+    environment:
+      DB_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      BACKOFFICE_SECRET_KEY: ${BACKOFFICE_SECRET_KEY:?Set BACKOFFICE_SECRET_KEY in .env}
+      BACKOFFICE_COOKIE_SECURE: ${BACKOFFICE_COOKIE_SECURE:-false}
+    ports:
+      - "127.0.0.1:${BACKOFFICE_PORT:-8002}:8002"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 5
 
 # Named storage that Docker manages for the database (used by db above)
 volumes:
