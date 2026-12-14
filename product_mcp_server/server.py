@@ -248,16 +248,50 @@ def find_branches_for_order(items: list[OrderItem]) -> dict:
         branch for branch, skus in can_supply.items() if skus == set(wanted)
     )
 
-    # Best suggestion: keep picking the branch that covers the most remaining items.
-    suggested = []
-    remaining = set(wanted)
-    while remaining and not branches_with_everything:
-        best = max(sorted(can_supply), key=lambda b: len(can_supply[b] & remaining), default=None)
-        if best is None or not can_supply[best] & remaining:
-            break
-        suggested.append({"branch_name": best, "items": sorted(can_supply[best] & remaining)})
-        remaining -= can_supply[best]
+        # plan[branch][sku] = how many to collect from that branch
+    plan = {}
+    not_available = []
 
+    if not branches_with_everything:
+        # Step 1 - whole items: keep picking the branch that can supply
+        # the most remaining items in full.
+        remaining = set(wanted)
+        while remaining:
+            best = max(sorted(can_supply), key=lambda b: len(can_supply[b] & remaining), default=None)
+            if best is None or not can_supply[best] & remaining:
+                break
+            for sku in sorted(can_supply[best] & remaining):
+                plan.setdefault(best, {})[sku] = wanted[sku]
+            remaining -= can_supply[best]
+
+        # Step 2 - split items: no single branch has enough, so combine branches.
+        for sku in sorted(remaining):
+            total = sum(held.get(sku, 0) for held in stock.values())
+            if total < wanted[sku]:
+                not_available.append({"sku": sku, "wanted": wanted[sku], "total_available": total})
+                continue
+            # Prefer branches already being visited, then the ones holding the most.
+            order = sorted(
+                stock,
+                key=lambda b: (b not in plan, -stock[b].get(sku, 0), b),
+            )
+            still_needed = wanted[sku]
+            for branch in order:
+                take = min(stock[branch].get(sku, 0), still_needed)
+                if take > 0:
+                    plan.setdefault(branch, {})[sku] = take
+                    still_needed -= take
+                if still_needed == 0:
+                    break
+
+    suggested = [
+        {
+            "branch_name": branch,
+            "items": [{"sku": sku, "quantity": qty} for sku, qty in sorted(items_here.items())],
+        }
+        for branch, items_here in plan.items()
+    ]
+    
     details = [
         {
             "branch_name": branch,
