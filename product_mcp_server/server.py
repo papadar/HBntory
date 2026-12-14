@@ -9,12 +9,26 @@ return the results. The agent never calls the Product API directly.
 import os
 
 import httpx
+import psycopg
+from psycopg.rows import dict_row
+from pydantic import BaseModel, Field
 from mcp.server.mcpserver import MCPServer
 
 # ---------- Settings (read from .env through docker-compose) ----------
 PRODUCT_API_URL = os.getenv("PRODUCT_API_URL", "http://localhost:5001")
 MCP_PORT = int(os.getenv("MCP_PORT", "8001"))
 REQUEST_TIMEOUT = 10  # seconds to wait for the Product API before giving up
+
+# Database connection for the read-only stock tools.
+# MCP_DB_USER can only SELECT from branches and branch_stock.
+DB_SETTINGS = {
+    "host": os.getenv("DB_HOST", "localhost"),
+    "port": os.getenv("DB_PORT", "5432"),
+    "dbname": os.getenv("POSTGRES_DB", "hbntory"),
+    "user": os.getenv("MCP_DB_USER", "hbntory_readonly"),
+    "password": os.getenv("MCP_DB_PASSWORD", ""),
+    "connect_timeout": 5,
+}
 
 # ---------- The MCP server ----------
 mcp = MCPServer(
@@ -92,6 +106,161 @@ def get_product(product_id_or_sku: str) -> dict:
     description, price, tags and supplier details.
     """
     return call_product_api(f"/api/v1/products/{product_id_or_sku}")
+
+
+def run_query(sql, params=None):
+    """Run a read-only SQL query and return the rows as dictionaries.
+
+    Returns a dictionary with an "error" key if the database can't be used.
+    """
+    try:
+        with psycopg.connect(**DB_SETTINGS) as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(sql, params)
+                return cur.fetchall()
+    except psycopg.Error:
+        return {"error": "unavailable", "message": "Stock information is currently unavailable."}
+
+
+@mcp.tool()
+def list_branches() -> dict:
+    """List every branch of the company, with its id and name.
+
+    Use this to find the exact branch name before asking about a branch's stock.
+    """
+    rows = run_query("SELECT branch_id, branch_name FROM branches ORDER BY branch_name")
+    if isinstance(rows, dict):
+        return rows
+    return {"count": len(rows), "branches": rows}
+
+
+@mcp.tool()
+def get_stock_by_product(sku: str) -> dict:
+    """Show how many units of one product each branch holds.
+    Returns each branch that stocks the product with its quantity
+    (0 means the branch normally carries it but is sold out), and the total."""
+    rows = run_query(
+        """
+        SELECT b.branch_name, s.quantity
+        FROM branch_stock s
+        JOIN branches b ON b.branch_id = s.branch_id
+        WHERE s.sku = %s
+        ORDER BY s.quantity DESC, b.branch_name
+        """,
+        (sku.strip().upper(),),
+    )
+    if isinstance(rows, dict):
+        return rows
+    total = sum(row["quantity"] for row in rows)
+    return {"sku": sku.strip().upper(), "total_quantity": total, "branches": rows}
+
+
+@mcp.tool()
+def get_stock_by_branch(branch_name: str, include_out_of_stock: bool = False) -> dict:
+    """List the products a branch has in stock. Returns the SKU and quantity of each product."""
+    branch = run_query(
+        "SELECT branch_id, branch_name FROM branches WHERE LOWER(branch_name) = LOWER(%s)",
+        (branch_name.strip(),),
+    )
+    if isinstance(branch, dict):
+        return branch
+    if not branch:
+        return {"error": "not_found", "message": f"No branch named '{branch_name}'. Use list_branches to see valid names."}
+
+    min_quantity = 0 if include_out_of_stock else 1
+    rows = run_query(
+        """
+        SELECT sku, quantity
+        FROM branch_stock
+        WHERE branch_id = %s AND quantity >= %s
+        ORDER BY sku
+        """,
+        (branch[0]["branch_id"], min_quantity),
+    )
+    if isinstance(rows, dict):
+        return rows
+    return {"branch_name": branch[0]["branch_name"], "count": len(rows), "products": rows}
+
+
+class OrderItem(BaseModel):
+    """One line of a customer's order."""
+    sku: str = Field(description="Product SKU, for example HB-LAP-1001")
+    quantity: int = Field(gt=0, description="Number of units wanted (1 or more)")
+
+
+@mcp.tool()
+def find_branches_for_order(items: list[OrderItem]) -> dict:
+    """Find which branch or branches can supply a whole order.
+
+    Returns:
+        branches_with_everything: branches that can supply every item on their own.
+        suggested_branches: if no single branch can, a small set of branches that
+            together cover the order (each item comes whole from one branch).
+        items_not_available: items no single branch has enough of.
+        details: what each branch holds for each item.
+    """
+    if not items:
+        return {"error": "invalid_order", "message": "The order has no items."}
+
+    wanted = {}
+    for item in items:
+        sku = item.sku.strip().upper()
+        wanted[sku] = wanted.get(sku, 0) + item.quantity
+
+    rows = run_query(
+        """
+        SELECT b.branch_name, s.sku, s.quantity
+        FROM branch_stock s
+        JOIN branches b ON b.branch_id = s.branch_id
+        WHERE s.sku = ANY(%s)
+        """,
+        (list(wanted),),
+    )
+    if isinstance(rows, dict):
+        return rows
+
+    # stock[branch][sku] = quantity held
+    stock = {}
+    for row in rows:
+        stock.setdefault(row["branch_name"], {})[row["sku"]] = row["quantity"]
+
+    # Which items can each branch supply in full?
+    can_supply = {
+        branch: {sku for sku, qty in wanted.items() if held.get(sku, 0) >= qty}
+        for branch, held in stock.items()
+    }
+    branches_with_everything = sorted(
+        branch for branch, skus in can_supply.items() if skus == set(wanted)
+    )
+
+    # Best suggestion: keep picking the branch that covers the most remaining items.
+    suggested = []
+    remaining = set(wanted)
+    while remaining and not branches_with_everything:
+        best = max(sorted(can_supply), key=lambda b: len(can_supply[b] & remaining), default=None)
+        if best is None or not can_supply[best] & remaining:
+            break
+        suggested.append({"branch_name": best, "items": sorted(can_supply[best] & remaining)})
+        remaining -= can_supply[best]
+
+    details = [
+        {
+            "branch_name": branch,
+            "items": [
+                {"sku": sku, "wanted": qty, "available": held.get(sku, 0), "enough": held.get(sku, 0) >= qty}
+                for sku, qty in wanted.items()
+            ],
+        }
+        for branch, held in sorted(stock.items())
+    ]
+
+    return {
+        "order": [{"sku": sku, "quantity": qty} for sku, qty in wanted.items()],
+        "branches_with_everything": branches_with_everything,
+        "suggested_branches": suggested,
+        "items_not_available": sorted(remaining) if not branches_with_everything else [],
+        "details": details,
+    }
 
 
 if __name__ == "__main__":

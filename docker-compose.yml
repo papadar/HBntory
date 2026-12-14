@@ -41,6 +41,10 @@ services:
     environment:
       PRODUCT_API_URL: http://product-api:5000
       MCP_PORT: "8001"
+      DB_HOST: db                                   # The database's service name
+      POSTGRES_DB: ${POSTGRES_DB}                   # Taken from .env
+      MCP_DB_USER: ${MCP_DB_USER}                   # Read-only user from .env
+      MCP_DB_PASSWORD: ${MCP_DB_PASSWORD}
     ports:
       - "127.0.0.1:8001:8001"
     depends_on:
