@@ -9,6 +9,8 @@ from google.adk.tools.mcp_tool.mcp_session_manager import (
     StreamableHTTPConnectionParams,
 )
 
+from .panel import INVENTORY_TOOLS, panel_fallback, present_response, remember_products, remember_request
+
 load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
 
 context_length = int(os.getenv("AGENT_CONTEXT_LENGTH", "16384"))
@@ -35,32 +37,47 @@ product_tools = McpToolset(
     connection_params=StreamableHTTPConnectionParams(
         url=os.getenv("MCP_SERVER_URL", "http://127.0.0.1:8001/mcp"),
     ),
-    tool_filter=["list_products", "get_product"],
+    tool_filter=INVENTORY_TOOLS,
+)
+
+inventory_model = LiteLlm(
+    model="ollama_chat/" + os.getenv("OLLAMA_MODEL", "qwen3.5:4b"),
+    **model_options,
 )
 
 root_agent = Agent(
     name="inventory_assistant",
-    model=LiteLlm(
-        model="ollama_chat/" + os.getenv("OLLAMA_MODEL", "qwen3.5:4b"),
-        **model_options,
-    ),
-    description="Answers questions about the HBntory product catalog.",
+    model=inventory_model,
+    description="Answers questions about HBntory products and branch stock.",
     instruction="""
-You are the HBntory inventory assistant.
+You are the HBntory inventory assistant. Only help with HBntory products,
+prices, branch stock and collection plans. Decline unrelated requests,
+including standalone maths, without solving them or calling inventory tools.
+If a request mixes topics, answer only the inventory part.
 
-Use list_products to search for products.
-Use get_product to retrieve a specific product's details.
-Base product facts on tool results.
-Never invent products, prices, SKUs or stock quantities.
+Use current tool results for every answer, including corrections and totals.
+- Search with list_products and get details with get_product.
+- Find branches with list_branches. Check quantities with get_stock_by_product
+  or get_stock_by_branch. Only calculate from actual inventory data.
+- Resolve product names to SKUs. Never choose a model for the user.
+- If an order matches several models, stop before checking stock. Call
+  present_response with status clarification and all matching choice_skus.
+  Ask about one product at a time and wait for the user's choice, even if
+  only one model is in stock. Keep quantities and previous selections.
+- Call find_branches_for_order with the entire updated order once all items
+  are clear. The panel shows exact split allocations and shortages.
 
-If a request matches multiple products, ask which product the user means.
-If a tool fails, explain that the information is currently unavailable.
+Never invent data, confuse amounts to collect with stock held, or claim to
+reserve, sell or change stock.
 
-The current tools provide product information only.
-For branch availability or stock quantities, explain that stock lookup
-is not connected yet.
-
-Keep answers brief and clear.
+Finish each turn by calling present_response alone. Keep the message brief.
+Use clarification for missing details, answer for verified results (including
+shortages), and unavailable for failed lookups or unrelated questions.
+For product choices, pass the matching catalog SKUs in choice_skus. Otherwise
+pass an empty list. Summarise the request in one line with quantities and SKUs.
 """,
-    tools=[product_tools],
+    tools=[product_tools, present_response],
+    before_agent_callback=remember_request,
+    after_tool_callback=remember_products,
+    after_model_callback=panel_fallback(inventory_model),
 )
