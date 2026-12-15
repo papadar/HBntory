@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<main class="admin-main">
+    <h1>Backoffice</h1>
+    <p>Signed in as <strong>{{ current_user.username }}</strong>
+       ({{ current_user.user_type.type_name }}, {{ current_user.branch.branch_name }}).</p>
+</main>
+{% endblock %}

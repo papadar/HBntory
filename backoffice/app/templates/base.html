@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <title>{% block title %}Backoffice{% endblock %} | HBntory</title>
+</head>
+<body>
+    <header class="site-header">
+        <a class="logo" href="{{ url_for('main.index') }}" aria-label="HBntory Backoffice home">LOGO</a>
+        {% if current_user.is_authenticated %}
+        <nav aria-label="Main navigation">
+            <ul>
+                <li><a href="{{ url_for('main.index') }}">Dashboard</a></li>
+                <li>
+                    <form class="logout-form" action="{{ url_for('auth.logout') }}" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit">Sign out</button>
+                    </form>
+                </li>
+            </ul>
+        </nav>
+        {% endif %}
+    </header>
+    {% block content %}{% endblock %}
+    <footer class="site-footer">
+        <span class="logo">LOGO</span>
+    </footer>
+</body>
+</html>

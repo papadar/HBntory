@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Staff Login{% endblock %}
+{% block content %}
+<main class="login-main">
+    <section class="login-card" aria-labelledby="login-heading">
+        <h1 id="login-heading">Staff Login</h1>
+        {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+        <form class="login-form" action="{{ url_for('auth.login') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            <div class="form-field">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" autocomplete="username" required autofocus>
+            </div>
+            <div class="form-field">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" autocomplete="current-password" required>
+            </div>
+            <button type="submit">Sign in</button>
+        </form>
+    </section>
+</main>
+{% endblock %}
