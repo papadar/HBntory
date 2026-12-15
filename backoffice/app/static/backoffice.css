@@ -1,0 +1,192 @@
+/* HBntory Backoffice additions.
+   style.css is an exact copy of client_web/style.css (the home page) and is never edited here.
+   To pick up home page style changes, run: cp client_web/style.css backoffice/app/static/style.css
+   Everything the backoffice needs on top of the home page styles lives in this file. */
+
+/* Current page in the nav: same marker the home page uses */
+.site-header nav a[aria-current="page"] {
+  color: var(--primary-color);
+  border-bottom: 3px solid;
+  padding-bottom: 8px;
+}
+
+/* "Sign out" looks like the other nav links */
+.logout-form {
+  margin: 0;
+}
+
+.logout-form button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.logout-form button:hover {
+  text-decoration: underline;
+}
+
+/* Sign-in: the home page's assistant panel, narrowed and centred */
+.login-panel {
+  max-width: 480px;
+  margin-inline: auto;
+}
+
+.login-panel .panel-form {
+  max-width: none;
+}
+
+.login-panel .button {
+  width: 100%;
+}
+
+.panel-body {
+  padding: 24px 20px 28px;
+}
+
+/* Messages */
+.form-error {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid #B42318;
+  border-radius: 6px;
+  background: #FEF3F2;
+  color: #B42318;
+}
+
+.flash {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid;
+}
+
+.flash-error {
+  border-color: #B42318;
+  background: #FEF3F2;
+  color: #B42318;
+}
+
+.flash-success {
+  border-color: #067647;
+  background: #ECFDF3;
+  color: #067647;
+}
+
+/* Action buttons: exclusive, and the active one stays pressed in */
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 24px;
+}
+
+.action-button {
+  min-height: 44px;
+  padding: 10px 20px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--surface-background);
+  color: var(--text-color);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--border-color);
+}
+
+.action-button:hover {
+  background: var(--chrome-background);
+}
+
+.action-button[aria-pressed="true"] {
+  background: var(--chrome-background);
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.25);
+  transform: translateY(2px);
+}
+
+/* The page built for the pressed button: same surface as the home page panel */
+.panel {
+  padding: 24px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--surface-background);
+  box-shadow: 0 2px 4px #1f293708;
+}
+
+.panel h2 {
+  margin: 0 0 16px;
+  font-size: 19px;
+}
+
+.panel-form {
+  display: grid;
+  gap: 16px;
+  max-width: 420px;
+}
+
+/* Fields: same border, radius and padding as the home page question box */
+.form-field input,
+.form-field select {
+  border-radius: 6px;
+  padding: 12px 14px;
+  line-height: 1.4;
+}
+
+.form-field select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-background);
+  color: inherit;
+  font: inherit;
+  line-height: 1.4;
+}
+
+select:focus-visible {
+  outline: 3px solid #0066cc;
+  outline-offset: 4px;
+}
+
+.uppercase {
+  text-transform: uppercase;
+}
+
+.confirm-button.danger {
+  background: #B42318;
+}
+
+.confirm-button.danger:hover:not(:disabled) {
+  background: #912018;
+}
+
+.hint {
+  margin: 0;
+  color: var(--secondary-text-color);
+  font-size: 14px;
+}
+
+.data-table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: collapse;
+}
+
+.data-table th,
+.data-table td {
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  text-align: left;
+}
+
+.data-table th {
+  background: var(--chrome-background);
+}
+
+.muted-row {
+  color: var(--secondary-text-color);
+  background: var(--page-background);
+}

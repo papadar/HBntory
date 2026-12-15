@@ -17,7 +17,8 @@ CREATE TABLE users (
     username       TEXT NOT NULL UNIQUE,
     password_hash  TEXT NOT NULL,
     user_type_id   INTEGER NOT NULL REFERENCES user_types(user_type_id),
-    branch_id      INTEGER NOT NULL REFERENCES branches(branch_id)
+    branch_id      INTEGER NOT NULL REFERENCES branches(branch_id),
+    deleted_at     TIMESTAMPTZ               -- NULL = active; set = soft-deleted
 );
 
 CREATE INDEX idx_users_branch ON users(branch_id);
