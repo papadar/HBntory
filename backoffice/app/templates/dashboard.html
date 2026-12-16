@@ -1,9 +1,241 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
+
+{# A moment in time. The server writes it in UTC; app.js shows it in the viewer's own time zone. #}
+{% macro when(value, kind="datetime") %}{% set utc = value|utc %}<time datetime="{{ utc.strftime('%Y-%m-%dT%H:%M:%SZ') }}" data-local="{{ kind }}">{{ utc.strftime('%Y-%m-%d %H:%M UTC' if kind == "datetime" else '%Y-%m-%d') }}</time>{% endmacro %}
+
+{# A <select> of users. Data attributes let app.js fill the other fields when the choice changes. #}
+{% macro user_select(list) %}
+<div class="form-field">
+    <label for="user_id">User</label>
+    <select id="user_id" name="user_id" class="user-select" required>
+        {% for u in list %}
+        <option value="{{ u.user_id }}" data-username="{{ u.username }}"
+                data-user_type_id="{{ u.user_type_id }}" data-branch_id="{{ u.branch_id }}">
+            {{ u.username }}{% if u.user_id == current_user.user_id %} (you){% endif %}
+        </option>
+        {% endfor %}
+    </select>
+</div>
+{% endmacro %}
+
+{% macro branch_select() %}
+<div class="form-field">
+    <label for="branch_id">Branch</label>
+    <select id="branch_id" name="branch_id" required>
+        {% for b in branches %}
+        <option value="{{ b.branch_id }}">{{ b.branch_name }}</option>
+        {% endfor %}
+    </select>
+</div>
+{% endmacro %}
+
+{% macro type_select() %}
+<div class="form-field">
+    <label for="user_type_id">User type</label>
+    <select id="user_type_id" name="user_type_id" required data-fill="user_type_id">
+        {% for t in common_types %}
+        <option value="{{ t.user_type_id }}">{{ t.type_name }}</option>
+        {% endfor %}
+    </select>
+</div>
+{% endmacro %}
+
 {% block content %}
-<main class="admin-main">
+<main class="home-main">
     <h1>Backoffice</h1>
-    <p>Signed in as <strong>{{ current_user.username }}</strong>
+    <p class="page-intro">Signed in as <strong>{{ current_user.username }}</strong>
        ({{ current_user.user_type.type_name }}, {{ current_user.branch.branch_name }}).</p>
+
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+    <p class="flash flash-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+    {% endfor %}
+
+    <div class="action-bar" role="toolbar" aria-label="Actions">
+        {% for view, label in views %}
+        <button type="button" class="action-button" data-view="{{ view }}" aria-pressed="false">{{ label }}</button>
+        {% endfor %}
+    </div>
+
+    {# app.js copies the template for the pressed button into this panel. #}
+    <section id="panel" class="panel" aria-live="polite"></section>
+
+    {% if current_user.is_admin %}
+
+    <template id="view-list-users">
+        <h2>Users</h2>
+        <div class="table-container">
+            <table class="data-table">
+                <thead><tr><th>Username</th><th>Type</th><th>Branch</th><th>Status</th></tr></thead>
+                <tbody>
+                {% for u in users %}
+                <tr{% if not u.is_active %} class="muted-row"{% endif %}>
+                    <td>{{ u.username }}</td>
+                    <td>{{ u.user_type.type_name }}</td>
+                    <td>{{ u.branch.branch_name }}</td>
+                    <td>{% if u.is_active %}Active{% else %}Deleted {{ when(u.deleted_at, "date") }}{% endif %}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </template>
+
+    <template id="view-create-user">
+        <h2>Create user</h2>
+        <form class="panel-form" action="{{ url_for('users.create') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-field">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" required minlength="3" maxlength="50"
+                       pattern="[A-Za-z0-9._\-]+" autocomplete="off">
+            </div>
+            {{ type_select() }}
+            {{ branch_select() }}
+            <div class="form-field">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" required minlength="10" maxlength="1024" autocomplete="new-password">
+            </div>
+            <div class="form-field">
+                <label for="confirm">Confirm password</label>
+                <input type="password" id="confirm" name="confirm" required minlength="10" maxlength="1024" autocomplete="new-password">
+            </div>
+            <button type="submit" class="button button-primary">Create user</button>
+        </form>
+    </template>
+
+    <template id="view-modify-user">
+        <h2>Modify user</h2>
+        {% if common_users %}
+        <form class="panel-form" action="{{ url_for('users.modify') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {{ user_select(common_users) }}
+            <div class="form-field">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" required minlength="3" maxlength="50"
+                       pattern="[A-Za-z0-9._\-]+" autocomplete="off" data-fill="username">
+            </div>
+            {{ type_select() }}
+            <button type="submit" class="button button-primary">Save changes</button>
+        </form>
+        {% else %}<p>There are no common users yet.</p>{% endif %}
+    </template>
+
+    <template id="view-change-password">
+        <h2>Change password</h2>
+        <form class="panel-form" action="{{ url_for('users.password') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {{ user_select(active_users) }}
+            <div class="form-field">
+                <label for="password">New password</label>
+                <input type="password" id="password" name="password" required minlength="10" maxlength="1024" autocomplete="new-password">
+            </div>
+            <div class="form-field">
+                <label for="confirm">Confirm new password</label>
+                <input type="password" id="confirm" name="confirm" required minlength="10" maxlength="1024" autocomplete="new-password">
+            </div>
+            <button type="submit" class="button button-primary">Change password</button>
+        </form>
+    </template>
+
+    <template id="view-change-branch">
+        <h2>Change branch</h2>
+        {% if common_users %}
+        <form class="panel-form" action="{{ url_for('users.branch') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {{ user_select(common_users) }}
+            <div class="form-field">
+                <label for="branch_id">New branch</label>
+                <select id="branch_id" name="branch_id" required data-fill="branch_id">
+                    {% for b in branches %}<option value="{{ b.branch_id }}">{{ b.branch_name }}</option>{% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="button button-primary">Move user</button>
+        </form>
+        {% else %}<p>There are no common users yet.</p>{% endif %}
+    </template>
+
+    <template id="view-delete-user">
+        <h2>Delete user</h2>
+        {% if common_users %}
+        <form class="panel-form" action="{{ url_for('users.delete') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {{ user_select(common_users) }}
+            <p class="hint">The account is kept on record but can no longer sign in.</p>
+            <button type="submit" class="button button-primary confirm-button danger">Confirm delete</button>
+        </form>
+        {% else %}<p>There are no common users yet.</p>{% endif %}
+    </template>
+
+    {% else %}
+
+    <template id="view-view-stock">
+        <h2>Stock at {{ current_user.branch.branch_name }}</h2>
+        {% if stock %}
+        <div class="table-container">
+            <table class="data-table">
+                <thead><tr><th>SKU</th><th>Item name</th><th>Quantity</th><th>Updated</th></tr></thead>
+                <tbody>
+                {% for item in stock %}
+                <tr><td>{{ item.sku }}</td><td>{{ names.get(item.sku) or '-' }}</td><td>{{ item.quantity }}</td><td>{{ when(item.updated_at) }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}<p>This branch holds no stock yet.</p>{% endif %}
+    </template>
+
+    <template id="view-add-stock">
+        <h2>Add stock to {{ current_user.branch.branch_name }}</h2>
+        <form class="panel-form" action="{{ url_for('stock.add') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-field">
+                <label for="sku">Product</label>
+                {% if catalog %}
+                <select id="sku" name="sku" required>
+                    {% for product in catalog %}
+                    <option value="{{ product.sku }}">{{ product.sku }} - {{ product.name }}</option>
+                    {% endfor %}
+                </select>
+                {% else %}
+                <input type="text" id="sku" name="sku" required list="known-skus" placeholder="HB-LAP-1001"
+                       maxlength="60" autocomplete="off" class="uppercase">
+                <datalist id="known-skus">{% for item in stock %}<option value="{{ item.sku }}">{% endfor %}</datalist>
+                {% endif %}
+            </div>
+            <div class="form-field">
+                <label for="quantity">Quantity to add</label>
+                <input type="number" id="quantity" name="quantity" required min="1" max="100000" step="1">
+            </div>
+            {% if catalog is none %}<p class="hint">The product list is unavailable right now, so type a SKU. It is checked against the Product API when you add.</p>{% elif not catalog %}<p class="hint">The Product API has no products yet.</p>{% endif %}
+            <button type="submit" class="button button-primary">Add stock</button>
+        </form>
+    </template>
+
+    <template id="view-remove-stock">
+        <h2>Remove stock from {{ current_user.branch.branch_name }}</h2>
+        {% set removable = stock|selectattr('quantity', 'gt', 0)|list %}
+        {% if removable %}
+        <form class="panel-form" action="{{ url_for('stock.remove') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-field">
+                <label for="sku">SKU</label>
+                <select id="sku" name="sku" class="user-select" required>
+                    {% for item in removable %}
+                    <option value="{{ item.sku }}" data-quantity="{{ item.quantity }}">{{ item.sku }} ({{ item.quantity }} in stock)</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-field">
+                <label for="quantity">Quantity to remove</label>
+                <input type="number" id="quantity" name="quantity" required min="1" max="100000" step="1" data-max="quantity">
+            </div>
+            <button type="submit" class="button button-primary confirm-button danger">Remove stock</button>
+        </form>
+        {% else %}<p>This branch holds no stock to remove.</p>{% endif %}
+    </template>
+
+    {% endif %}
 </main>
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
 {% endblock %}

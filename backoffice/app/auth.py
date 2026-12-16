@@ -10,16 +10,16 @@ from .models import User
 
 bp = Blueprint("auth", __name__)
 
-_hasher = PasswordHasher()  # Argon2id, matching db/seed.py
+hasher = PasswordHasher()  # Argon2id, matching db/seed.py
 # Verified when the username doesn't exist, so a failed login takes about as long
 # whether or not the account is real.
-_DUMMY_HASH = _hasher.hash("not-a-real-password")
+_DUMMY_HASH = hasher.hash("not-a-real-password")
 MAX_PASSWORD_LENGTH = 1024
 
 
 def _password_matches(user, password):
     try:
-        _hasher.verify(user.password_hash if user else _DUMMY_HASH, password)
+        hasher.verify(user.password_hash if user else _DUMMY_HASH, password)
     except (VerificationError, InvalidHashError):
         return False
     return user is not None
@@ -46,11 +46,13 @@ def login():
         password = request.form.get("password", "")
         user = None
         if username and password and len(password) <= MAX_PASSWORD_LENGTH:
-            user = db_session.scalar(select(User).where(User.username == username))
+            user = db_session.scalar(
+                select(User).where(User.username == username, User.deleted_at.is_(None))
+            )
 
         if _password_matches(user, password):
-            if _hasher.check_needs_rehash(user.password_hash):
-                user.password_hash = _hasher.hash(password)
+            if hasher.check_needs_rehash(user.password_hash):
+                user.password_hash = hasher.hash(password)
                 db_session.commit()
             session.clear()  # fresh session on login
             login_user(user)

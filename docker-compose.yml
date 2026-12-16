@@ -97,11 +97,13 @@ services:
     build: ./backoffice
     environment:
       DB_HOST: db
+      PRODUCT_API_URL: http://product-api:5000     # Used to check SKUs when stock is added
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       BACKOFFICE_SECRET_KEY: ${BACKOFFICE_SECRET_KEY:?Set BACKOFFICE_SECRET_KEY in .env}
       BACKOFFICE_COOKIE_SECURE: ${BACKOFFICE_COOKIE_SECURE:-false}
+      CLIENT_WEB_URL: ${CLIENT_WEB_URL:-http://localhost:${WEB_PORT:-8080}}   # Home link and logo
     ports:
       - "127.0.0.1:${BACKOFFICE_PORT:-8002}:8002"
     depends_on:
