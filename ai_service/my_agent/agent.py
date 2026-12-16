@@ -9,7 +9,10 @@ from google.adk.tools.mcp_tool.mcp_session_manager import (
     StreamableHTTPConnectionParams,
 )
 
-from .panel import INVENTORY_TOOLS, panel_fallback, present_response, remember_products, remember_request
+from .panel import (
+    INVENTORY_TOOLS, check_stock_inputs, panel_fallback, present_response,
+    present_problem, record_results, remember_request,
+)
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
 
@@ -55,6 +58,14 @@ prices, branch stock and collection plans. Decline unrelated requests,
 including standalone maths, without solving them or calling inventory tools.
 If a request mixes topics, answer only the inventory part.
 
+Decline stock changes and reservations immediately, before asking for a model.
+Offer availability checks instead. Shipment dates are unavailable.
+For collection requests ask for missing quantities. Never round, negate or
+guess a quantity. Require whole units of at least one. On correction keep
+the valid lines and replace only the item or quantity the customer corrected.
+Use get_product for explicit product IDs and SKUs. Never infer that an
+unknown SKU is sold out. If a branch is unknown, list the available branches.
+
 Use current tool results for every answer, including corrections and totals.
 - Search with list_products and get details with get_product.
 - Find branches with list_branches. Check quantities with get_stock_by_product
@@ -70,7 +81,10 @@ Use current tool results for every answer, including corrections and totals.
 Never invent data, confuse amounts to collect with stock held, or claim to
 reserve, sell or change stock.
 
-Finish each turn by calling present_response alone. Keep the message brief.
+Finish each turn by calling present_response alone. Put the direct answer in
+message. Keep summary for the customer's request only. The panel adds product
+details and stock tables automatically. Do not duplicate those tables. Include
+totals, comparisons or specific facts the customer asked for in message.
 Use clarification for missing details, answer for verified results (including
 shortages), and unavailable for failed lookups or unrelated questions.
 For product choices, pass the matching catalog SKUs in choice_skus. Otherwise
@@ -78,6 +92,8 @@ pass an empty list. Summarise the request in one line with quantities and SKUs.
 """,
     tools=[product_tools, present_response],
     before_agent_callback=remember_request,
-    after_tool_callback=remember_products,
+    before_model_callback=present_problem,
+    before_tool_callback=check_stock_inputs(product_tools),
+    after_tool_callback=record_results(product_tools),
     after_model_callback=panel_fallback(inventory_model),
 )

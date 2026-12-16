@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="style.css?v=7c77c0798aca">
-    <script src="panel.js?v=71983b4edf32" type="module"></script>
+    <link rel="stylesheet" href="assistant.css?v=16b9f6123754">
+    <script src="panel.js?v=f391069c97f8" type="module"></script>
     <title>Products and Stock | HBntory</title>
 </head>
 <body class="home-page">
@@ -13,7 +14,7 @@
         <nav aria-label="Main navigation">
             <ul>
                 <li><a href="index.html" aria-current="page">Home</a></li>
-                <li><a href="http://localhost:8002/login">Login</a></li>
+                <li id="account" style="overflow-wrap: anywhere"><a href="http://localhost:8002/login">Login</a></li>
             </ul>
         </nav>
     </header>
@@ -25,7 +26,7 @@
                 <h2 id="assistant-heading">Inventory assistant</h2>
                 <button id="start-over" class="button button-quiet" type="button" hidden>Start over</button>
             </div>
-            <div id="request-summary" class="request-summary" hidden></div>
+            <div id="request-summary" class="request-summary" tabindex="-1" hidden></div>
             <div id="conversation" class="panel-conversation" role="log" aria-label="Current question and answer" aria-relevant="additions">
                 <div class="welcome" id="welcome">
                     <h3>What would you like to find?</h3>
@@ -41,7 +42,7 @@
                     <button id="send-question" class="button button-primary" type="submit">Ask AI</button>
                 </div>
                 <div class="composer-hint">
-                    <span id="input-hint">No sign-in required.</span>
+                    <span id="input-hint" style="overflow-wrap: anywhere">No sign-in required.</span>
                     <button id="cancel-request" class="button button-quiet" type="button" hidden>Cancel</button>
                 </div>
             </form>

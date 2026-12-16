@@ -11,7 +11,9 @@ from google.adk.tools import ToolContext
 from google.genai import types
 from pydantic import BaseModel
 
-from .orders import format_order, remember_order
+from .errors import SKU, invalid_input, lookup_problem, request_problem, service_error, unsupported
+from .orders import format_order, quantities, remember_order
+from .presentation import format_answer
 
 
 PanelStatus = Literal["clarification", "answer", "unavailable"]
@@ -37,6 +39,13 @@ def remember_request(callback_context):
     state["question"] = question
     state["order_choices"] = []
     state["lookup"] = "none"
+    state["problem"] = request_problem(question)
+    state["product_names"] = {}
+    state["details"] = {}
+    state["catalog_matches"] = []
+    state["stock_results"] = {}
+    state["names_requested"] = False
+    state["branch_suggestions"] = None
     state["panel_order"] = None
     state["panel_items"] = None
     state["panel_recheck"] = False
@@ -61,6 +70,86 @@ def _tool_data(response):
     return None
 
 
+def present_problem(callback_context, llm_request):
+    """Send deterministic errors through the normal panel tool without another model call."""
+    if callback_context.state.get("branch_suggestions") == "pending":
+        callback_context.state["branch_suggestions"] = "requested"
+        return _tool_call("list_branches")
+    problem = callback_context.state.get("problem")
+    if problem:
+        return _tool_call("present_response", status=problem["status"], message=problem["message"],
+                          summary="", choice_skus=[])
+
+
+def check_stock_inputs(toolset):
+    """Stock queries alone cannot distinguish an unknown SKU from zero stock."""
+    async def before_tool(tool, args, tool_context):
+        if tool.name not in ("get_stock_by_product", "get_stock_by_branch", "find_branches_for_order"):
+            return None
+        state = tool_context.state
+        if tool.name == "find_branches_for_order":
+            items = args.get("items")
+            if not isinstance(items, list) or not items:
+                return {"structuredContent": {"error": "invalid_order"}}
+            try:
+                skus = list(quantities(items))
+            except (KeyError, TypeError, ValueError):
+                return {"structuredContent": {"error": "invalid_quantity"}}
+        elif tool.name == "get_stock_by_product":
+            skus = [str(args.get("sku", "")).strip().upper()]
+        else:
+            skus = []
+
+        # Check omitted codes on initial requests. Corrections can mention a SKU
+        # solely to remove or replace it, so check only their tool inputs.
+        question = state.get("question", "")
+        if question == state.get("panel_request", question):
+            skus.extend(SKU.findall(question.upper()))
+        pending = dict.fromkeys(sku for sku in skus if sku not in state.get("product_names", {}))
+        if not pending:
+            return None
+        try:
+            tools = await toolset.get_tools(readonly_context=tool_context)
+            detail = next(item for item in tools if item.name == "get_product")
+            for sku in pending:
+                result = await detail.run_async(args={"product_id_or_sku": sku}, tool_context=tool_context)
+                data = _tool_data(result) or {}
+                if data.get("error") or data.get("sku") != sku or not data.get("name"):
+                    code = data.get("error", "invalid_response")
+                    state["problem"] = lookup_problem("get_product", code, {"product_id_or_sku": sku})
+                    return {"structuredContent": {"error": code}}
+                state["product_names"] = {**state.get("product_names", {}), sku: data["name"]}
+        except Exception:
+            logging.getLogger(__name__).exception("Product verification failed")
+            state["problem"] = lookup_problem("get_product", "unavailable", {})
+            return {"structuredContent": {"error": "unavailable"}}
+        return None
+    return before_tool
+
+
+def record_results(toolset):
+    """Resolve branch stock names in one optional lookup per turn."""
+    async def after_tool(tool, args, tool_context, tool_response):
+        remember_products(tool, args, tool_context, tool_response)
+        state = tool_context.state
+        if tool.name != "get_stock_by_branch" or state.get("problem") or state.get("names_requested"):
+            return
+        rows = (_tool_data(tool_response) or {}).get("products", [])
+        if not any(row["sku"] not in state.get("product_names", {}) for row in rows):
+            return
+        state["names_requested"] = True
+        try:
+            tools = await toolset.get_tools(readonly_context=tool_context)
+            listing = next(item for item in tools if item.name == "list_products")
+            response = await listing.run_async(args={"include_discontinued": True}, tool_context=tool_context)
+            products = (_tool_data(response) or {}).get("products", [])
+            names = {p["sku"]: p["name"] for p in products if p.get("sku") and p.get("name")}
+            state["product_names"] = {**names, **state.get("product_names", {})}
+        except Exception:
+            logging.getLogger(__name__).warning("Could not load optional stock labels", exc_info=True)
+    return after_tool
+
+
 def remember_products(tool, args, tool_context, tool_response):
     """Record evidence from inventory tools only. The panel itself is a local tool."""
     if tool.name not in INVENTORY_TOOLS:
@@ -71,9 +160,29 @@ def remember_products(tool, args, tool_context, tool_response):
         remember_order(state, args, data or {})
     if not data or data.get("error"):
         state["lookup"] = "failed"
+        code = (data or {}).get("error", "invalid_response")
+        if not state.get("problem"):
+            state["problem"] = lookup_problem(tool.name, code, args)
+            if tool.name == "get_stock_by_branch" and code == "not_found":
+                state["branch_suggestions"] = "pending"
         return
 
+    if state.get("problem"):
+        if tool.name == "list_branches" and state.get("branch_suggestions"):
+            state["branch_suggestions"] = None
+            names = [row["branch_name"] for row in data.get("branches", [])
+                     if isinstance(row, dict) and isinstance(row.get("branch_name"), str)]
+            if names:
+                state["problem"] = invalid_input(
+                    f"I couldn't find that branch. Available branches include {', '.join(names)}. "
+                    "Which would you like to check?"
+                )
+        return
     state["lookup"] = "verified"
+    if tool.name in ("get_stock_by_product", "get_stock_by_branch"):
+        key = data.get("sku") or data.get("branch_name")
+        if key and isinstance(data.get("branches" if tool.name == "get_stock_by_product" else "products"), list):
+            state["stock_results"] = {**state.get("stock_results", {}), key: data}
     if tool.name in ("list_products", "get_product"):
         products = data.get("products", []) if tool.name == "list_products" else [data]
         catalog = dict(state.get("panel_products", {}))
@@ -83,6 +192,14 @@ def remember_products(tool, args, tool_context, tool_response):
                 catalog[product["sku"]] = {"sku": product["sku"], "name": product["name"]}
                 matches.append(product["sku"])
         state["panel_products"] = catalog
+        state["product_names"] = {**state.get("product_names", {}),
+                                  **{sku: catalog[sku]["name"] for sku in matches}}
+        if tool.name == "get_product" and matches:
+            state["details"] = {**state.get("details", {}), data["sku"]: data}
+        elif tool.name == "list_products":
+            state["catalog_matches"] = [
+                p for p in products if isinstance(p, dict) and p.get("name") and p.get("sku")
+            ]
         # "2 keyboards" names a category. "2 mechanical keyboards" narrows it.
         search = args.get("search")
         question = state.get("question", "")
@@ -120,6 +237,12 @@ def product_selection_choices(message, catalog):
     return []
 
 
+def _problem_response(tool_context, problem):
+    # Only the service supplies a reason. It isn't part of the model's tool arguments.
+    tool_context.actions.skip_summarization = True
+    return {"panel": {**problem, "summary": "", "choices": []}}
+
+
 def present_response(
     status: PanelStatus, message: str, summary: str, choice_skus: list[str], tool_context: ToolContext
 ) -> dict:
@@ -132,6 +255,8 @@ def present_response(
         return {"error": "invalid_panel_response", "message": "Provide a valid status and nonempty message."}
 
     state = tool_context.state
+    if state.get("problem"):
+        return _problem_response(tool_context, state["problem"])
     catalog = state.get("panel_products", {})
     offered = product_selection_choices(message, catalog)
     options = state.get("order_choices", [])
@@ -154,14 +279,14 @@ def present_response(
         if options and set(choice_skus) == set(options):
             message = "Which model would you like?"
             summary = state["question"]
-    elif state.get("lookup") == "failed":
-        status, message, summary = "unavailable", "I couldn't check inventory. Please try again.", ""
     elif state.get("lookup") != "verified":
-        status, message, summary = "unavailable", SCOPE_MESSAGE, ""
+        return _problem_response(tool_context, unsupported(SCOPE_MESSAGE))
     elif status == "answer" and state.get("panel_order"):
-        message, summary = format_order(state["panel_order"])
+        message, summary = format_order(state["panel_order"], state.get("product_names"))
     elif status == "answer" and state.get("panel_items") is not None:
-        status, message, summary = "unavailable", "I couldn't verify the complete order. Please try again.", ""
+        return _problem_response(tool_context, service_error("I couldn't verify the complete order. Please try again."))
+    elif status == "answer":
+        message, summary = format_answer(state, message)
 
     tool_context.actions.skip_summarization = True
     return {"panel": {
@@ -218,8 +343,9 @@ rewrite the answer or calculate stock. Return only the requested JSON.
             }
     except Exception:
         logging.getLogger(__name__).warning("Could not classify the reply", exc_info=True)
-    return {"status": "unavailable", "message": "I couldn't prepare this response. Please try again.",
-            "summary": "", "choice_skus": []}
+    problem = service_error("I couldn't prepare this response. Please try again.")
+    state["problem"] = problem
+    return {"status": problem["status"], "message": problem["message"], "summary": "", "choice_skus": []}
 
 
 def _tool_call(name, **args):

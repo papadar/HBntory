@@ -64,6 +64,12 @@ def index():
     )
 
 
+@bp.get("/session-user")
+def session_user():
+    """Show only the signed-in name on the public homepage."""
+    return jsonify(username=current_user.username if current_user.is_authenticated else None)
+
+
 @bp.route("/health")
 def health():
     try:

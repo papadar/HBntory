@@ -1,0 +1,60 @@
+/* Answers use the page's scrollbar. Wide tables keep their own horizontal scroll. */
+.panel-conversation {
+  height: auto;
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+
+.panel-conversation:has(.welcome),
+.panel-conversation[aria-busy="true"] {
+  min-height: clamp(240px, 30vh, 330px);
+}
+
+.product-choices {
+  max-height: none;
+  overflow: visible;
+}
+
+.request-summary:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  box-shadow: inset 4px 0 var(--primary-color);
+}
+
+.table-scroll th {
+  white-space: nowrap;
+}
+
+.table-scroll td {
+  overflow-wrap: normal;
+}
+
+.panel-status:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--primary-color);
+}
+
+.panel-status.is-success::before { background: #16803c; }
+.panel-status.is-warning::before { background: #b45309; }
+.panel-status.is-error::before { background: currentColor; }
+
+@media (max-width: 600px) {
+  .panel-conversation:has(.welcome),
+  .panel-conversation[aria-busy="true"] {
+    min-height: clamp(200px, 27vh, 280px);
+  }
+
+  .table-scroll table { font-size: 14px; }
+  .table-scroll th, .table-scroll td { padding-inline: 8px; }
+  .table-scroll td { text-wrap: balance; }
+
+  /* Give the product name room beside the three shortage counts. */
+  .table-scroll th:first-child:nth-last-child(4) { min-width: 11rem; }
+  .panel-status:not(:empty) ~ .panel-composer .composer-hint { margin-top: 6px; }
+}

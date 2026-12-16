@@ -61,6 +61,15 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(self.client.post("/logout").status_code, 302)
         self.assertEqual(self.client.get("/").status_code, 302)
 
+    def test_session_user_follows_login_and_logout(self):
+        self.assertEqual(self.client.get("/session-user").json, {"username": None})
+        self.login()
+        result = self.client.get("/session-user")
+        self.assertEqual(result.json, {"username": "Admin"})
+        self.assertTrue(result.cache_control.no_store)
+        self.client.post("/logout")
+        self.assertEqual(self.client.get("/session-user").json, {"username": None})
+
     def test_health(self):
         self.assertEqual(self.client.get("/health").json, {"status": "ok"})
 
