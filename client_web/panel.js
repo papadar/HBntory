@@ -18,14 +18,59 @@ function setupPanel() {
     const startOver = $('#start-over');
     const cancel = $('#cancel-request');
     const hint = $('#input-hint');
+    const account = $('#account a');
+    const loginUrl = account.href;
+    const guestHint = hint.textContent;
+    let username = '';
+    let instructions = '';
+    let identityCheck;
+
+    function showHint(text = '') {
+        instructions = text;
+        const identity = username ? `Logged in as: ${username}` : '';
+        hint.textContent = [identity, instructions].filter(Boolean).join(' · ') || guestHint;
+    }
+
+    async function refreshAccount() {
+        identityCheck?.abort();
+        const check = new AbortController();
+        identityCheck = check;
+        let name = '';
+        try {
+            const response = await fetch('/session-user', { cache: 'no-store', signal: check.signal });
+            if (response.ok) {
+                const data = await response.json();
+                if (typeof data.username === 'string') name = data.username;
+            }
+        } catch {
+            // The public assistant works even when the backoffice is offline.
+        }
+        if (check.signal.aborted) return;
+        username = name;
+        account.textContent = username || 'Login';
+        account.href = username ? new URL('/', loginUrl).href : loginUrl;
+        showHint(instructions);
+    }
+    window.addEventListener('pageshow', refreshAccount);
+    window.addEventListener('focus', refreshAccount);
     let session = null;
     let revision = 0;
     let busy = false;
     let firstQuestion = '';
 
-    function setStatus(text, error = false) {
+    function setStatus(text, tone = 'info') {
+        status.className = 'panel-status is-' + tone;
         status.textContent = text;
-        status.classList.toggle('is-error', error);
+    }
+    function showStatus(panel) {
+        if (panel.status === 'answer') return setStatus('Answer ready.', 'success');
+        if (panel.status === 'clarification') {
+            if (panel.reason === 'invalid_input') return setStatus('Please check your request.', 'warning');
+            return setStatus('More details needed.');
+        }
+        if (panel.reason === 'unsupported') return setStatus('Request not supported.', 'warning');
+        if (panel.reason === 'service_error') return setStatus('Service temporarily unavailable.', 'error');
+        setStatus('Information unavailable.', 'warning');
     }
     function setBusy(value) {
         busy = value;
@@ -58,7 +103,6 @@ function setupPanel() {
         content.textContent = text;
         article.append(label, content);
         conversation.append(article);
-        conversation.scrollTop = conversation.scrollHeight;
         return content;
     }
     function clearDetails() {
@@ -81,25 +125,22 @@ function setupPanel() {
         input.value = '';
         input.placeholder = 'Ask a question...';
         $('#question-label').textContent = 'Ask about products and stock';
-        hint.textContent = 'No sign-in required.';
+        showHint();
         send.textContent = 'Ask AI';
         setStatus('');
         setBusy(false);
         input.focus();
         const removed = !oldSession || await oldSession.close();
         if (!removed && revision === currentRevision) {
-            setStatus('Ready for a fresh question. The previous conversation could not be removed from the server.', true);
+            setStatus('Ready for a fresh question. The previous conversation could not be removed from the server.', 'error');
         }
     }
     function showPresentation(panel, reply) {
         if (!['clarification', 'answer', 'unavailable'].includes(panel.status) || typeof panel.message !== 'string' || !panel.message.trim()) {
             throw new Error('The assistant returned an incomplete response. Please try again.');
         }
-        summary.textContent = typeof panel.summary === 'string' && panel.summary.trim() ? panel.summary : firstQuestion;
-        summary.hidden = false;
+        clearDetails();
         renderMarkdown(reply, panel.message);
-        choices.replaceChildren();
-        choices.hidden = true;
         if (panel.status === 'clarification') {
             for (const product of Array.isArray(panel.choices) ? panel.choices : []) {
                 if (typeof product?.sku !== 'string' || typeof product.name !== 'string') continue;
@@ -117,18 +158,17 @@ function setupPanel() {
             choices.hidden = !choices.childElementCount;
             input.placeholder = choices.hidden ? 'Add the missing details...' : 'Or type a different answer...';
             $('#question-label').textContent = 'Reply to the clarification';
-            hint.textContent = 'Your quantities and selections stay with this request.';
+            showHint('Your quantities and selections stay with this request.');
             send.textContent = 'Send';
-            setStatus('More details needed.');
         } else {
             // Collapse the resolved conversation into its summary and final answer.
-            const answer = reply.parentElement;
-            conversation.replaceChildren(answer);
-            conversation.scrollTop = 0;
+            summary.textContent = typeof panel.summary === 'string' && panel.summary.trim() ? panel.summary : firstQuestion;
+            summary.hidden = false;
+            conversation.replaceChildren(reply.parentElement);
             form.hidden = true;
             actions.hidden = false;
-            setStatus(panel.status === 'unavailable' ? 'Information unavailable.' : 'Answer ready.');
         }
+        showStatus(panel);
     }
     async function submit(text) {
         const question = text.trim();
@@ -162,20 +202,24 @@ function setupPanel() {
                 send.textContent = 'Send';
                 input.placeholder = 'Continue this request...';
                 $('#question-label').textContent = 'Continue this request';
-                hint.textContent = 'Continue this request, or use Start over for a new question.';
+                showHint('Continue this request, or use Start over for a new question.');
                 setStatus('Response received.');
             }
         } catch (error) {
             if (run !== revision) return;
             clearDetails();
-            reply.textContent = 'Your request was interrupted.';
+            // Only show the friendly errors raised by the client, not browser diagnostics.
+            reply.textContent = error?.constructor === Error ? error.message : 'Your request was interrupted. Please try again.';
             input.value = question;
-            setStatus(error.message || 'Something went wrong. Please try again.', true);
+            setStatus('Service temporarily unavailable.', 'error');
         } finally {
             if (run === revision) {
                 setBusy(false);
-                if (form.hidden) $('#new-question').focus();
-                else input.focus();
+                if (form.hidden) {
+                    // Keep the beginning of a long answer in view, including after corrections.
+                    summary.focus({ preventScroll: true });
+                    summary.scrollIntoView({ block: 'nearest' });
+                } else input.focus();
             }
         }
     }
@@ -208,7 +252,7 @@ function setupPanel() {
         form.hidden = false;
         input.placeholder = 'What would you like to change?';
         $('#question-label').textContent = 'Change the current request';
-        hint.textContent = 'This updates your current request. Use Start over for an unrelated question.';
+        showHint('This updates your current request. Use Start over for an unrelated question.');
         send.textContent = 'Update';
         setStatus('Tell us what to change.');
         input.focus();

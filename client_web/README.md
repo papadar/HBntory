@@ -1,160 +1,174 @@
 # HBntory Web Client
 
-Nginx serves the files in `client_web/` and proxies AI requests to the ADK
-container. This replaces Live Server for integrated testing and the local
-presentation. Docker is assumed to be installed.
+The public homepage lets visitors ask about products, compare branch stock and
+plan collections without signing in. The assistant can suggest where to collect
+an order. It cannot reserve products, change stock or provide shipment dates.
+
+**Local verification on 16 December 2026** — The desktop and mobile browser
+checks and both proxy tests passed. Seven live questions also passed at
+1,440 px and 390 px in a headless browser. These checks cover the local
+Docker setup with native Ollama.
 
 ## Start and open
 
-Complete the [AI service setup](../ai_service/README.md), including native
-Ollama, the model download and GPU verification. From the repository root:
+For a new checkout, follow the [AI service setup](../ai_service/README.md#start-the-service)
+to configure `.env`, download the model and load sample stock. For daily use,
+start Ollama on the host and run these commands from the repository root.
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build --wait
+docker compose ps
 ```
 
-Open **http://localhost:8080**. No Live Server or separate ADK terminal is needed.
-The website binds to loopback for access from this computer only.
+Open **[http://localhost:8080](http://localhost:8080)**. Nginx serves the site
+on the local machine and forwards questions to the AI Query Service. Compose
+starts both services. If the port is busy, change `WEB_PORT` in the root `.env`,
+run `docker compose up -d` and open the new port. Avoid `5500` and `5501` for
+Compose because the client uses those ports for Live Server development.
 
-| Setting | Value |
+### Guest and signed-in views
+
+Guests see **Login** and **No sign-in required.** The login link opens the
+[Backoffice sign-in page](http://localhost:8002/login). After sign-in, the
+username replaces **Login** and links back to the Backoffice. The input hint
+shows `Logged in as: Admin` for a user named Admin. Signing in does not grant
+the assistant any additional permissions.
+
+The site checks `/session-user` when the page appears or regains focus. Nginx
+forwards this request to the Backoffice, which returns the username or `null`.
+If that check fails, the site keeps the guest view and questions still work.
+Use `localhost` for both pages so the browser uses the same session cookie.
+The login link in [`index.html`](index.html) uses the default Backoffice port
+`8002`. If you change `BACKOFFICE_PORT`, update that link too.
+
+## Ask a question
+
+Type a question or choose a **Try asking** example. Each example fills the
+input and selects the first placeholder for editing. **Enter** sends the
+question and **Shift+Enter** adds a line. The examples disappear while the
+request is active. Three dots show progress and stay still when reduced motion
+is enabled.
+
+Try **I need 2 keyboards. Which branches can supply them?** If several models
+match, select a product button or type a reply. The assistant keeps the
+quantity for that request. During clarification, the conversation shows the
+question once. The blue summary appears with the final response.
+
+Order summaries use product names where available. Collection and shortage
+tables include SKUs so similar products are easy to tell apart. Short answers
+use only the space they need. Long answers scroll with the page. On a phone,
+swipe a wide table sideways to see the remaining columns, including **Shortfall**.
+
+| Control | What happens |
 | --- | --- |
-| Root `.env` host port | `WEB_PORT=8080` (default) |
-| Container web port | `80` |
-| Browser AI prefix | `/ai/` |
-| Internal ADK address | `http://ai-service:8000` |
+| **Change my request** | Reopens the input for a correction in the same session. |
+| **Start new question** | Clears the previous answer, restores the examples and starts a fresh session on the next submission. |
+| **Start over** | Clears an active request, including any clarifications and selections. |
+| **Cancel** | Stops reading the current response, discards the session and restores the original question for editing. Ollama may continue processing briefly. |
 
-Change `WEB_PORT` if 8080 is in use, then run `docker compose up -d` and open
-the new port. Browser JavaScript does not read `.env`; Compose uses that file
-to configure services.
+### Response statuses
 
-## Request flow
+The text beside each coloured dot explains what to do next. The website uses
+the [service's status and reason fields](../ai_service/README.md#responses-and-errors)
+to distinguish input problems from failed lookups.
 
-```text
-Browser -> Nginx -> ADK agent -> native Ollama
-                           -> MCP -> Product API
-```
+| Status | Indicator | What to do |
+| --- | --- | --- |
+| Answer ready. | Green | Review the result. A verified shortage is a valid answer. |
+| More details needed. | Blue | Select a model or supply the missing detail. |
+| Please check your request. | Amber | Correct the code, branch or quantity in the same request. |
+| Request not supported. | Amber | Ask about current inventory or collection options. |
+| Service temporarily unavailable. | Red | Retry the request. If it persists, check the services below. |
+| Information unavailable. | Amber | The service supplied no specific reason. Review the message or rephrase the question. |
 
-The browser creates an ADK session through `/ai/apps/my_agent/users/.../sessions`
-and sends questions to `/ai/run_sse`. Nginx removes `/ai/` and forwards requests
-to ADK. Streaming proxy buffering is disabled so progress updates can appear
-as they arrive. Docker service names are only used inside the private container network.
-ADK has no published host port in this setup; its API is reachable through
-Nginx. The proxy preserves the browser's Host header including its port so
-ADK's same-origin validation succeeds. Model configuration belongs to the AI
-service, not the website.
+## Sessions and streaming
 
-## Using the assistant panel
+[`api.js`](api.js) generates a random visitor ID per page. Each independent
+question gets a new ADK session. Only clarifications and corrections reuse
+that session. Reset requests deletion of the previous session. A failed
+deletion is reported and the next question still starts fresh. The browser
+keeps no persistent chat history. Closing the page triggers best-effort cleanup,
+so an interrupted connection can leave a session in the `agent_sessions` volume.
 
-The homepage has one panel containing the question, response and input. Long
-answers scroll inside it. The three **Try asking** bubbles fill an editable
-question without submitting it. Enter sends the question; Shift+Enter adds a line.
+| Browser request | Purpose |
+| --- | --- |
+| `POST /ai/apps/my_agent/users/{userId}/sessions` | Create a session for a new question. |
+| `POST /ai/run_sse` | Submit a question or follow-up and read Server-Sent Events (SSE). |
+| `DELETE /ai/apps/my_agent/users/{userId}/sessions/{sessionId}` | Release a session on reset or page exit. |
 
-When a product name is ambiguous, select a product button or type a clarification.
-The original quantities and selections stay with that request. Choices come from
-catalog results. The three example bubbles hide while a request is active.
-Three dots animate beside the assistant's message label throughout processing
-and stop when a response is ready, cancelled or interrupted. Reduced-motion
-preferences keep the dots static.
+[`nginx.conf`](nginx.conf) strips the `/ai/` prefix and removes browser cookies
+before proxying to `http://ai-service:8000`. It preserves the browser's host
+and port for same-origin checks. ADK has no published host port in Compose.
+HTTP requests with SSE let the site show progress as tools run without keeping
+a two-way WebSocket connection open.
 
-After a final answer:
+[`panel.js`](panel.js) waits for the stream to finish before enabling the next
+action. The client prefers the `present_response` tool result and can display
+a complete plain-text reply as a fallback. An interrupted stream with only draft text
+restores the question for retry and clears stale choices. [`markdown.js`](markdown.js)
+builds headings, lists and tables using DOM text nodes. Raw HTML stays text.
 
-- **Start new question** clears the panel, restores the examples and starts fresh
-  AI context without a page reload.
-- **Change my request** opens the input for a correction using the current context.
+## Verification
 
-**Start over** also resets an active clarification. **Cancel** stops reading an
-in-flight response, discards its context and restores the original question for
-editing. It does not guarantee that native Ollama immediately stops computing.
-Requests use a random anonymous visitor ID per page, not a shared user account.
-Reset deletes the old ADK session through the API; a deletion failure is reported
-while the next question still uses a fresh session. On page exit deletion is
-best effort. There is no browser-persisted chat history; an unexpected browser or
-network failure can leave an abandoned server session in the ADK volume.
+### Manual checks
 
-The service sends explicit panel states and catalog-backed choices through a
-`present_response` tool result in the SSE stream. The client waits for the finished
-turn before enabling choices or answer actions. A complete text reply from an
-older agent remains readable with a manual Start over control. If a stream ends
-with only draft text, the panel restores the input for retry and clears stale
-choices. It never displays the draft as a stock answer.
-Markdown headings, bold text, inline code, lists and tables are rendered with DOM
-text nodes. Raw HTML is displayed as text, and no model HTML is executed.
+Use **Start new question** or **Start over** between independent checks.
+The expected quantities below assume the original sample stock. See the
+[AI service examples](../ai_service/README.md#supported-questions) for more
+catalogue, stock and order queries.
 
-The client communicates through HTTP POST with SSE responses, not WebSockets.
-Individual requests and one-way response streaming cover this interface without
-a persistent bidirectional connection. See the [AI service documentation](../ai_service/README.md)
-for supported questions, request boundaries and tool behavior.
+| Try this | Check the result |
+| --- | --- |
+| Give me details about HB-KBD-4101. | The main answer shows Mechanical Keyboard EN and its catalogue details. |
+| What products are in stock in Geelong? | The table shows the keyboard and monitor, with 5 of each. |
+| Where can I collect 7 HB-MON-2102 and 4 HB-LAP-1001? | Two branches supply 7 monitors in a 5 + 2 split. The laptop shortfall is 4. |
+| I need 2 keyboards. Which branches can supply them? | Select a model and check that the request keeps the quantity of 2. |
+| Which branches have HB-FAKE-9999 in stock? | The assistant asks for a corrected SKU or product name. |
+| I need 2.5 mechanical keyboards. | The assistant asks for a whole number of at least 1. |
+| Reserve 2 monitors for me at Geelong. | The assistant explains the reservation limit and offers an availability check. |
 
-## UI verification
+### Automated checks
 
-The browser checks use a fake local ADK server to exercise clarification buttons,
-retained context for corrections, fresh sessions and deletion on reset, request
-errors, cancellation, fragmented and incomplete SSE, legacy text replies,
-safe Markdown and mobile layout. They do
-not need Docker or Ollama. Use Node 22+ and a compatible installed Chrome/Chromium
-binary (including its OS libraries):
+The [browser test](tests/panel.test.cjs) uses a local test server. It covers
+the guest and signed-in views, corrections, session cleanup, cancellation,
+status indicators, interrupted streams, safe formatting and responsive layout.
+Use Node.js 22 or newer and an installed Chrome or Chromium binary. Docker
+and Ollama can be offline for this test.
 
 ```bash
 BROWSER_BIN=/path/to/chrome-headless-shell node --test client_web/tests/panel.test.cjs
 ```
 
-The browser runs headless without the OS sandbox for this local test harness.
-Without `BROWSER_BIN` the test is explicitly skipped. Set `PANEL_SCREENSHOT_DIR`
-to an existing directory to save desktop and mobile screenshots during the test.
+Replace the example path with the browser executable. Without `BROWSER_BIN`,
+Node skips the test. The harness runs headless with `--no-sandbox` against its
+local test server. Set `PANEL_SCREENSHOT_DIR` to an existing directory to save
+desktop and mobile screenshots.
 
-To check browser-style session requests for both localhost addresses and
-verify foreign origins are rejected (with Compose running):
+The [proxy tests](../ai_service/tests/test_web_proxy.py) require the running
+Compose stack. They check session creation through `localhost` and `127.0.0.1`
+and rejection of a foreign origin. Set `WEB_TEST_PORT` to match `WEB_PORT`
+when using a custom port.
 
 ```bash
 python3 -m unittest discover -s ai_service/tests -p test_web_proxy.py -v
 ```
 
-Set `WEB_TEST_PORT` if testing a port other than 8080.
+## Development and troubleshooting
 
-The proxy waits up to five minutes between upstream reads to allow a cold
-model to load. A server error appears in the conversation; inspect details with:
-
-```bash
-docker compose logs --tail 100 client-web ai-service mcp-server
-```
-
-## Editing and stopping
-
-`panel.js` manages the controls and conversation. `api.js` manages the ADK
-session and response stream. `markdown.js` renders the answer using DOM text nodes.
-
-Rebuild after editing website files:
-
-```bash
-docker compose up -d --build client-web
-```
-
-Static files use `Cache-Control: no-cache` so the browser revalidates them after
-a rebuild. The homepage also versions its stylesheet and script URLs to bypass
-older cached copies. Use the first 12 characters of each file's SHA-256 hash
-for its `v` value. Update changed imports in `panel.js` first, then update
-the script and stylesheet references in `index.html`.
-
-For direct Python development, the JavaScript also supports Live Server ports
-5500 and 5501, connecting to local ADK at `http://127.0.0.1:8000`. Use the
-[development command](../ai_service/README.md#python-development-outside-docker)
-with CORS enabled. Other ports use the `/ai/` proxy.
-
-To stop Compose services while retaining database data and ADK sessions:
-
-```bash
-docker compose down
-```
-
-This does not stop native Ollama. Do not add `-v` unless intentionally deleting
-persistent data.
-
-## Current feature limits
-
-Product lookup and the homepage stock examples are supported by the agent's
-MCP tools. Order suggestions can split product quantities across branches and
-report shortages when combined stock is insufficient. The homepage's Login link
-opens the Backoffice sign-in page at http://localhost:8002/login. `login.html`
-and `admin.html` in this folder are no longer linked from the homepage; they are
-static placeholders and do not implement authentication, permissions or stock
-management. This setup is not intended for public hosting.
+- **Website changes** — Edit [`index.html`](index.html), [`assistant.css`](assistant.css)
+  or the JavaScript modules. Keep assistant-specific styles in `assistant.css`
+  so the shared [`style.css`](style.css) stays consistent with the Backoffice.
+  Rebuild with `docker compose up -d --build client-web`.
+- **Cached assets** — Nginx asks the browser to revalidate static files.
+  For changed CSS and JavaScript, use the first 12 characters of each file's
+  SHA-256 hash as its `?v=` value. Update imports in `panel.js` before updating
+  the script and stylesheet references in `index.html`.
+- **Slow or failed requests** — The proxy waits up to five minutes between
+  upstream reads. Check `docker compose logs --tail 100 client-web ai-service mcp-server`
+  and the [Ollama connection check](../ai_service/README.md#troubleshooting).
+- **Live Server** — Ports `5500` and `5501` send questions directly to local
+  ADK at `http://127.0.0.1:8000`. Use the [Python development command](../ai_service/README.md#python-development-outside-docker)
+  with the matching browser origin. Use Compose to test the Nginx proxy and
+  Backoffice username display.
+- **Stopping** — Run `docker compose down` to keep the database and ADK
+  session volumes. Native Ollama runs separately.

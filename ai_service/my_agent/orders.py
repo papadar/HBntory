@@ -1,5 +1,7 @@
 """Check and display collection plans returned by the inventory server."""
 
+from .presentation import cell, product_label
+
 
 def quantities(items):
     """Add up repeated SKUs within one lookup or across collection branches."""
@@ -7,8 +9,9 @@ def quantities(items):
     for item in items:
         sku = item["sku"]
         amount = item["quantity"]
-        if not isinstance(sku, str) or not sku or type(amount) is not int or amount < 1:
+        if not isinstance(sku, str) or not sku.strip() or type(amount) is not int or amount < 1:
             raise ValueError("Invalid order line")
+        sku = sku.strip().upper()
         totals[sku] = totals.get(sku, 0) + amount
     return totals
 
@@ -63,10 +66,13 @@ def remember_order(state, args, plan):
         state["panel_recheck"] = True
 
 
-def format_order(plan):
+def format_order(plan, names=None):
     """Build the table from the verified quantities, without model arithmetic."""
+    names = names or {}
     items = plan["order"]
-    summary = ", ".join(f"{item['quantity']} × {item['sku']}" for item in items)
+    summary = ", ".join(
+        f"{item['quantity']} × {cell(names.get(item['sku']) or item['sku'])}" for item in items
+    )
     whole = plan["branches_with_everything"]
     branches = plan["suggested_branches"]
     shortages = plan["items_not_available"]
@@ -82,7 +88,7 @@ def format_order(plan):
         lines.extend(["", "| Branch | Product | Collect |", "| --- | --- | --- |"])
         for branch in branches:
             for item in branch["items"]:
-                lines.append(f"| {branch['branch_name']} | {item['sku']} | {item['quantity']} |")
+                lines.append(f"| {cell(branch['branch_name'])} | {product_label(item['sku'], names)} | {item['quantity']} |")
 
     if shortages:
         lines.extend(["", "**These products cannot be supplied in full across all branches:**", "",
@@ -90,5 +96,5 @@ def format_order(plan):
         for item in shortages:
             wanted = item["wanted"]
             available = item["total_available"]
-            lines.append(f"| {item['sku']} | {wanted} | {available} | {wanted - available} |")
+            lines.append(f"| {product_label(item['sku'], names)} | {wanted} | {available} | {wanted - available} |")
     return "\n".join(lines).strip(), summary
