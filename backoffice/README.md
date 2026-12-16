@@ -5,7 +5,8 @@
 | File | Purpose |
 | --- | --- |
 | `db/schema.sql` | Tables, indexes and trigger |
-| `db/seed.py` | Development data: Admin user, 2 branches, sample stock |
+| `db/seed.py` | Development data: `admin` user, 2 branches, sample stock |
+| `db/migrations/` | Changes for databases created from an older `schema.sql` |
 | `db/queries.sql` | Reference stock queries (not run automatically) |
 
 ### Setup
@@ -23,20 +24,45 @@ Run from the repository root.
 After changing it, or if you started the database before it existed, reset
 with `docker compose down -v` (**this deletes all local data**).
 
+### Updating an existing database
+
+To keep your data instead, apply the files in `db/migrations/` in order. Each is safe to
+run more than once. From the repository root:
+
+```bash
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backoffice/db/migrations/001_lowercase_usernames_and_login_failures.sql
+```
+
+`001` converts existing usernames to lowercase (the seeded `Admin` becomes `admin`) and
+adds the `login_failures` table. It stops without changing anything if two usernames
+differ only by case.
+
 ## Web app (login)
 
 Flask + SQLAlchemy app in `app/`. Users sign in with the username and password
 stored in the `users` table (Argon2id hashes, as created by `db/seed.py`).
+
+Usernames are stored in lowercase: capitals typed when creating, renaming or signing in
+are converted, and the database enforces it with a trigger and a CHECK constraint.
+
+Failed sign-ins are rate limited, counted in the `login_failures` table so the limit holds
+across gunicorn workers. Within 15 minutes, one IP address gets 5 failures per username
+and 20 in total; after that it gets HTTP 429 with `Retry-After` until the oldest counted
+failure is 15 minutes old. A successful sign-in clears that IP's failures for that
+username. The limits can be changed with the `LOGIN_FAILURE_WINDOW`,
+`LOGIN_MAX_FAILURES_PER_USER` and `LOGIN_MAX_FAILURES_PER_IP` app config keys.
 
 | File | Purpose |
 | --- | --- |
 | `app/__init__.py` | App factory, database connection, CSRF, security headers |
 | `app/models.py` | SQLAlchemy models for `users`, `user_types`, `branches` |
 | `app/auth.py` | `/login` and `/logout` |
+| `app/ratelimit.py` | Limits failed sign-ins per IP and username |
 | `app/routes.py` | `/` (the button page for each role) and `/health` |
 | `app/users.py` | Admin-only user management (`/users/...`) |
 | `app/stock.py` | Common-user stock changes (`/stock/...`) |
-| `app/products.py` | Checks a SKU exists in the Product API |
+| `app/products.py` | Product API: SKU checks and the product catalogue |
 | `app/permissions.py` | `admin_required` and `common_user_required` |
 | `app/static/app.js` | Builds the page for the pressed button |
 | `wsgi.py` | gunicorn entry point |
@@ -46,7 +72,7 @@ stored in the `users` table (Argon2id hashes, as created by `db/seed.py`).
 1. Add `BACKOFFICE_SECRET_KEY` to `.env` (see `.env.example` for how to generate one).
 2. Start the database and load the sample data (see Setup above).
 3. `docker compose up -d --build backoffice`
-4. Open http://localhost:8002 and sign in as `Admin` with `ADMIN_PASSWORD` from `.env`.
+4. Open http://localhost:8002 and sign in as `admin` with `ADMIN_PASSWORD` from `.env`.
 
 ### Run locally
 

@@ -5,7 +5,7 @@ from base import PASSWORD, AppTestCase
 class UserManagementTests(AppTestCase):
     def setUp(self):
         super().setUp()
-        self.admin = self.client_for("Admin")
+        self.admin = self.client_for("admin")
 
     def create(self, **overrides):
         data = {"username": "carol", "password": "a-long-password", "confirm": "a-long-password",
@@ -55,14 +55,14 @@ class UserManagementTests(AppTestCase):
         self.assertIsNotNone(self.user("alice2"))
 
     def test_modify_cannot_take_an_existing_name_or_touch_admin(self):
-        alice, admin = self.user("alice"), self.user("Admin")
+        alice, admin = self.user("alice"), self.user("admin")
         taken = self.admin.post("/users/modify", follow_redirects=True, data={
             "user_id": alice.user_id, "username": "bob", "user_type_id": self.staff_type})
         self.assertIn(b"already taken", taken.data)
         blocked = self.admin.post("/users/modify", follow_redirects=True, data={
             "user_id": admin.user_id, "username": "hacked", "user_type_id": self.staff_type})
         self.assertIn(b"Choose a user", blocked.data)
-        self.assertIsNotNone(self.user("Admin"))
+        self.assertIsNotNone(self.user("admin"))
 
     # --- password ---
     def test_change_password_signs_the_user_out_and_new_password_works(self):
@@ -77,7 +77,7 @@ class UserManagementTests(AppTestCase):
         self.assertEqual(fresh.post("/login", data={"username": "alice", "password": "brand-new-password"}).status_code, 302)
 
     def test_admin_can_change_own_password_and_stay_signed_in(self):
-        admin = self.user("Admin")
+        admin = self.user("admin")
         self.admin.post("/users/password", data={
             "user_id": admin.user_id, "password": "another-long-one", "confirm": "another-long-one"})
         self.assertEqual(self.admin.get("/").status_code, 200)
@@ -118,9 +118,9 @@ class UserManagementTests(AppTestCase):
         self.assertIn(b"already taken", self.create(username="alice").data)
 
     def test_admin_account_cannot_be_deleted(self):
-        admin = self.user("Admin")
+        admin = self.user("admin")
         self.admin.post("/users/delete", data={"user_id": admin.user_id})
-        self.assertIsNone(self.user("Admin").deleted_at)
+        self.assertIsNone(self.user("admin").deleted_at)
         self.assertEqual(self.admin.get("/").status_code, 200)
 
     # --- access control ---

@@ -14,14 +14,39 @@ CREATE TABLE user_types (
 
 CREATE TABLE users (
     user_id        INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    username       TEXT NOT NULL UNIQUE,
+    username       TEXT NOT NULL UNIQUE,     -- always lowercase (trigger + CHECK below)
     password_hash  TEXT NOT NULL,
     user_type_id   INTEGER NOT NULL REFERENCES user_types(user_type_id),
     branch_id      INTEGER NOT NULL REFERENCES branches(branch_id),
-    deleted_at     TIMESTAMPTZ               -- NULL = active; set = soft-deleted
+    deleted_at     TIMESTAMPTZ,              -- NULL = active; set = soft-deleted
+    CONSTRAINT users_username_lowercase CHECK (username = lower(username))
 );
 
 CREATE INDEX idx_users_branch ON users(branch_id);
+
+-- Any capitals written to users.username are converted to lowercase, whoever writes them.
+CREATE FUNCTION lowercase_username() RETURNS trigger AS $$
+BEGIN
+    NEW.username = lower(NEW.username);
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_users_lowercase_username
+BEFORE INSERT OR UPDATE OF username ON users
+FOR EACH ROW EXECUTE FUNCTION lowercase_username();
+
+-- Failed sign-ins, kept for a short window to rate-limit password guessing.
+-- Old rows are removed by the backoffice app itself. Not granted to any read-only role.
+CREATE TABLE login_failures (
+    failure_id  INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    client_ip   TEXT NOT NULL,
+    username    TEXT NOT NULL,
+    failed_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_login_failures_ip_time ON login_failures(client_ip, failed_at);
+CREATE INDEX idx_login_failures_ip_user_time ON login_failures(client_ip, username, failed_at);
 
 CREATE TABLE branch_stock (
     branch_id   INTEGER NOT NULL REFERENCES branches(branch_id) ON DELETE CASCADE,

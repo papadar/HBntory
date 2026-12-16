@@ -25,13 +25,13 @@ class LoginTests(unittest.TestCase):
             branch, admin = Branch(branch_name="Geelong"), UserType(type_name="admin")
             s.add_all([branch, admin])
             s.flush()
-            s.add(User(username="Admin", password_hash=PasswordHasher().hash(PASSWORD),
+            s.add(User(username="admin", password_hash=PasswordHasher().hash(PASSWORD),
                        user_type_id=admin.user_type_id, branch_id=branch.branch_id))
             s.commit()
         app = create_app({"SECRET_KEY": "test", "TESTING": True, "WTF_CSRF_ENABLED": False}, engine)
         self.client = app.test_client()
 
-    def login(self, username="Admin", password=PASSWORD, **extra):
+    def login(self, username="admin", password=PASSWORD, **extra):
         return self.client.post("/login", data={"username": username, "password": password, **extra})
 
     def test_dashboard_requires_login(self):
@@ -43,7 +43,7 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(self.login().status_code, 302)
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Admin", response.data)
+        self.assertIn(b"admin", response.data)
 
     def test_wrong_password_and_unknown_user_look_the_same(self):
         wrong = self.login(password="nope")

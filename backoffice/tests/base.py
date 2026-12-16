@@ -34,7 +34,7 @@ class AppTestCase(unittest.TestCase):
             s.add_all([mel, gee, admin, manager, staff])
             s.flush()
             s.add_all([
-                User(username="Admin", password_hash=hashed, user_type_id=admin.user_type_id, branch_id=mel.branch_id),
+                User(username="admin", password_hash=hashed, user_type_id=admin.user_type_id, branch_id=mel.branch_id),
                 User(username="alice", password_hash=hashed, user_type_id=staff.user_type_id, branch_id=mel.branch_id),
                 User(username="bob", password_hash=hashed, user_type_id=staff.user_type_id, branch_id=gee.branch_id),
                 BranchStock(branch_id=mel.branch_id, sku=SKU, quantity=5),

@@ -147,7 +147,7 @@ class StockTests(AppTestCase):
         self.assertEqual(self.stock(self.melbourne), 5)     # -1 and +1 landed on Melbourne
 
     def test_moving_a_user_moves_which_branch_they_operate_on(self):
-        admin = self.client_for("Admin")
+        admin = self.client_for("admin")
         admin.post("/users/branch", data={"user_id": self.user("alice").user_id, "branch_id": self.geelong})
         self.remove(quantity=1)  # alice's open session now acts on Geelong
         self.assertEqual(self.stock(self.geelong), 2)
@@ -155,7 +155,7 @@ class StockTests(AppTestCase):
 
     # --- admin and signed-out users ---
     def test_admin_cannot_manage_stock(self):
-        admin = self.client_for("Admin")
+        admin = self.client_for("admin")
         self.assertEqual(admin.post("/stock/add", data={"sku": SKU, "quantity": 1}).status_code, 403)
         self.assertEqual(admin.post("/stock/remove", data={"sku": SKU, "quantity": 1}).status_code, 403)
         self.assertEqual(self.stock(self.melbourne), 5)
