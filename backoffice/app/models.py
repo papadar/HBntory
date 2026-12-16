@@ -6,8 +6,8 @@ import hashlib
 from datetime import datetime
 
 from flask_login import UserMixin
-from sqlalchemy import DateTime, ForeignKey, func
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
 
 ADMIN_TYPE = "admin"
 
@@ -32,6 +32,8 @@ class UserType(Base):
 
 class User(UserMixin, Base):
     __tablename__ = "users"
+    # Mirrors the CHECK in db/schema.sql (where a trigger also lowercases on write).
+    __table_args__ = (CheckConstraint("username = lower(username)", name="users_username_lowercase"),)
 
     user_id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(unique=True)
@@ -42,6 +44,11 @@ class User(UserMixin, Base):
 
     user_type: Mapped[UserType] = relationship()
     branch: Mapped[Branch] = relationship()
+
+    @validates("username")
+    def _lowercase_username(self, _key, value):
+        # Usernames are stored in lowercase; capitals typed by a user are converted, not rejected.
+        return value.lower() if isinstance(value, str) else value
 
     @property
     def is_admin(self):
@@ -66,3 +73,17 @@ class BranchStock(Base):
     sku: Mapped[str] = mapped_column(primary_key=True)
     quantity: Mapped[int] = mapped_column(default=0)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LoginFailure(Base):
+    """One failed sign-in, kept for a short time to rate-limit password guessing (see app/ratelimit.py)."""
+    __tablename__ = "login_failures"
+    __table_args__ = (
+        Index("idx_login_failures_ip_time", "client_ip", "failed_at"),
+        Index("idx_login_failures_ip_user_time", "client_ip", "username", "failed_at"),
+    )
+
+    failure_id: Mapped[int] = mapped_column(primary_key=True)
+    client_ip: Mapped[str]
+    username: Mapped[str]
+    failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

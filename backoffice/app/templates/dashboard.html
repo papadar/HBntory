@@ -88,7 +88,7 @@
             <div class="form-field">
                 <label for="username">Username</label>
                 <input type="text" id="username" name="username" required minlength="3" maxlength="50"
-                       pattern="[A-Za-z0-9._\-]+" autocomplete="off">
+                       pattern="[A-Za-z0-9._\-]+" autocapitalize="none" autocomplete="off">
             </div>
             {{ type_select() }}
             {{ branch_select() }}
@@ -113,7 +113,7 @@
             <div class="form-field">
                 <label for="username">Username</label>
                 <input type="text" id="username" name="username" required minlength="3" maxlength="50"
-                       pattern="[A-Za-z0-9._\-]+" autocomplete="off" data-fill="username">
+                       pattern="[A-Za-z0-9._\-]+" autocapitalize="none" autocomplete="off" data-fill="username">
             </div>
             {{ type_select() }}
             <button type="submit" class="button button-primary">Save changes</button>

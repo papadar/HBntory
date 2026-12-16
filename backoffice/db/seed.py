@@ -1,4 +1,4 @@
-"""Load development data: user types, branches, one Admin user, sample stock.
+"""Load development data: user types, branches, one admin user, sample stock.
 
 Safe to run more than once: existing rows are left unchanged.
 """
@@ -62,7 +62,7 @@ def main():
         conn.execute(
             "INSERT INTO users "
             "(username, password_hash, user_type_id, branch_id) "
-            "SELECT 'Admin', %s, t.user_type_id, b.branch_id "
+            "SELECT 'admin', %s, t.user_type_id, b.branch_id "  # usernames are lowercase
             "FROM user_types t, branches b "
             "WHERE t.type_name = 'admin' AND b.branch_name = %s "
             "ON CONFLICT (username) DO NOTHING",
