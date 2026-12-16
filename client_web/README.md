@@ -153,6 +153,8 @@ persistent data.
 
 Product lookup and the homepage stock examples are supported by the agent's
 MCP tools. Order suggestions can split product quantities across branches and
-report shortages when combined stock is insufficient. Login and admin pages are
-interface placeholders; packaging them does not implement authentication,
-permissions or stock management. This setup is not intended for public hosting.
+report shortages when combined stock is insufficient. The homepage's Login link
+opens the Backoffice sign-in page at http://localhost:8002/login. `login.html`
+and `admin.html` in this folder are no longer linked from the homepage; they are
+static placeholders and do not implement authentication, permissions or stock
+management. This setup is not intended for public hosting.
