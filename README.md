@@ -99,6 +99,100 @@ Stop with `docker compose down`. Add `-v` only to delete all database data and s
 > `product_mcp_server/db/test_stock.sql` (3 branches, 14 stock rows with real SKUs, safe to
 > run more than once). See [product_mcp_server/README.md](product_mcp_server/README.md).
 
+## Database initialisation
+
+1. **Tables and the read-only user are created automatically** the first time the
+   `db` container starts with an empty volume. `db.Dockerfile` copies in
+   `backoffice/db/schema.sql` (tables, indexes, trigger) and
+   `product_mcp_server/db/02-mcp-readonly-user.sh` (the MCP server's read-only login).
+2. **Starting data is loaded by hand** with `python backoffice/db/seed.py` (step 4 above):
+   the user types, the `Admin` user (password from `ADMIN_PASSWORD`, hashed with Argon2id),
+   two branches and sample stock. It's safe to run again.
+3. **To start fresh**, or after a schema change: `docker compose down -v` (deletes all
+   database data), `docker compose up -d --build`, then run the seed again.
+
+## Running each service
+
+`docker compose up -d --build` starts all six. To work on one service, rebuild and
+restart just that one, and read its logs:
+
+```bash
+docker compose up -d --build <service>
+docker compose logs -f <service>
+```
+
+| Service | Starts after | Check it's working | Details |
+| --- | --- | --- | --- |
+| `db` | nothing | `docker compose ps` shows healthy | [backoffice/README.md](backoffice/README.md) |
+| `product-api` | nothing | http://localhost:5001/health | [Holberton repo](https://github.com/hbtn-edu/hbntory-products-api) |
+| `mcp-server` | `db`, `product-api` healthy | MCP Inspector at http://localhost:8001/mcp | [product_mcp_server/README.md](product_mcp_server/README.md) |
+| `backoffice` | `db` healthy | http://localhost:8002 | [backoffice/README.md](backoffice/README.md) |
+| `ai-service` | `mcp-server` healthy | a question on the chat page | [ai_service/README.md](ai_service/README.md) |
+| `client-web` | `ai-service` healthy | http://localhost:8080 | [client_web/README.md](client_web/README.md) |
+
+Each README also explains running that service directly with Python while developing.
+
+## Using the Client Web Interface
+
+Open http://localhost:8080, type a question and press Enter (Shift+Enter for a new line).
+The three **Try asking** bubbles fill in example questions. Questions it can answer include:
+
+- *"Give me details about product HB-LAP-1001."*
+- *"Which branch has stock of the student laptop?"*
+- *"What products can I find in Geelong?"*
+- *"If I want to buy 3 laptops, 2 keyboards and 4 mice, which branch or branches should I visit?"*
+
+If a product name matches several models, the assistant shows buttons to choose one
+and keeps your quantities. After an answer, **Change my request** corrects it in
+context and **Start new question** starts fresh. **Cancel** stops a reply in progress.
+It only answers from real product and stock data, and declines questions unrelated to
+HBntory inventory.
+
+## Main technical decisions
+
+The full reasoning, trade-offs and alternatives are in the [decision record](docs/decision-record.md).
+
+| Area | Decision |
+| --- | --- |
+| Product data | Only from the Product API; our database stores SKUs, never product details |
+| Database | PostgreSQL, accessed by the Backoffice through SQLAlchemy |
+| Backoffice | Server-rendered Flask + Jinja2 pages with HTML form posts |
+| Passwords | Argon2id |
+| Roles | Admin manages users; common users (manager, staff) manage their own branch's stock |
+| AI access to data | Our own MCP server with six purpose-built tools; read-only database user |
+| AI ↔ MCP | MCP over streamable HTTP, separate containers |
+| Chat ↔ AI | ADK API server through nginx, with chat sessions and streamed replies |
+| AI framework and model | Google ADK + LiteLLM, one agent, local Ollama with qwen3.5:4b |
+| Order planning | Worked out in the MCP server's code, not by the model |
+| Deployment | Every service in its own container; ports bound to 127.0.0.1 |
+
+## Known limitations
+
+- **Local model:** each person must install Ollama, download the model and check it uses
+  their GPU. Answers are slower on CPU, and the first answer is slow while the model loads.
+  A small model can occasionally misread a question; tool data keeps answers factual.
+  The Mac setup is untested.
+- **Seeding is manual:** `seed.py` must be run after the database is created.
+- **Roles:** the schema has manager and staff types, but both behave as common users.
+  Every user, including the admin, must have a branch; the admin's branch is unused.
+- **Branches** come from the seed only; there's no screen to add or edit them.
+- **Order plans** keep visits low but aren't guaranteed to be the absolute minimum.
+- **Chat sessions** are stored in the `agent_sessions` volume; a crashed browser can leave
+  an unused session behind.
+- **Local use only:** no HTTPS and every port is bound to 127.0.0.1. Not set up for public hosting.
+- **Testing:** the Backoffice has unit tests; the MCP server and chat were tested manually
+  (results in each README).
+
+## Optional features implemented
+
+- **Streamed replies:** answers appear as they're generated (server-sent events), rather than all at once
+- **Follow-up questions:** chat sessions let the assistant ask which product you mean, with choice buttons, and let you correct a request in context
+- **Split-order planning:** if no single branch has enough of a product, the plan combines branches with exact quantities
+- **Product names in the Backoffice stock view**, read live from the Product API
+- **Shared look:** the Backoffice uses the same styling as the public site
+- **Local time display:** Backoffice times shown in the viewer's own time zone
+- **Defence in depth:** read-only database user for the AI path, identifier allow-list, localhost-only ports, non-root containers
+
 ## What each role can do
 
 | Role | Can | Can't |
