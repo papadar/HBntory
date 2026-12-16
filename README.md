@@ -1,2 +1,173 @@
 # HBntory
-Inventory Management System
+
+An inventory management system for a retail company with several branches.
+
+- **Backoffice:** staff sign in to manage users (admin) or their branch's stock (common users).
+- **Public chat page:** anyone can ask about products and stock in plain language, for example
+  *"Which branch has the student laptop?"* or *"I want 3 laptops and 2 keyboards, where should I go?"*.
+  An AI agent answers using only real data from our tools.
+
+Product details (names, prices, descriptions) come only from the provided
+[Holberton Product API](https://github.com/hbtn-edu/hbntory-products-api). Our database stores
+users, branches and stock quantities by SKU, never product details.
+
+## Architecture
+
+```text
+Internal user ──▶ Backoffice (Flask) ──read/write──▶ PostgreSQL ◀──read-only── Product MCP Server
+                        │                                                        │        ▲
+                        └──────────── REST GET ──▶ Product API ◀── REST GET ─────┘        │ MCP
+                                                                                          │
+Anonymous user ──▶ Client Web (nginx) ──/ai/──▶ AI Query Service (ADK agent) ─────────────┘
+                                                        │
+                                                        └──▶ Ollama (on your computer)
+```
+
+The AI never calls the Product API or the database directly: every lookup goes through
+the six tools of the Product MCP Server.
+
+| Service | Owner | Built with | Address |
+| --- | --- | --- | --- |
+| `backoffice` | Aladar | Flask, Jinja2, SQLAlchemy, Flask-Login, Argon2id | http://localhost:8002 |
+| `db` | Aladar | PostgreSQL 16 | localhost:5432 |
+| `product-api` | Holberton (set up by Lucas) | Provided Python app | http://localhost:5001 |
+| `mcp-server` | Lucas | MCP Python SDK 2.x, httpx, psycopg | http://localhost:8001/mcp |
+| `ai-service` | Tyren | Google ADK, LiteLLM | internal only (through nginx) |
+| `client-web` | Tyren | HTML/CSS/JS, nginx | http://localhost:8080 |
+
+Every port is bound to `127.0.0.1`, so the services are reachable from your own
+computer only. The model runs in native Ollama on your computer so it can use your GPU.
+
+## Quick start
+
+### 1. Prerequisites (once)
+
+- **Docker Desktop.** On Windows with WSL: **Settings → Resources → WSL integration**,
+  turn on your distro, then restart the terminal.
+- **Ollama** installed on your computer, with the agreed model:
+  ```bash
+  ollama pull qwen3.5:4b
+  ```
+  Ollama may be installed in Windows or inside WSL; run the command where it's installed.
+  Docker must be able to reach it: see [ai_service/README.md](ai_service/README.md).
+- **Python 3 with venv** (for the seed script and tests). On Ubuntu/WSL: `sudo apt install python3-full`.
+
+### 2. Settings
+
+```bash
+cp .env.example .env
+python3 -c "import secrets; print(secrets.token_hex(32))"   # paste as BACKOFFICE_SECRET_KEY
+```
+
+Edit `.env`: set your own passwords (`POSTGRES_PASSWORD`, `ADMIN_PASSWORD`,
+`MCP_DB_PASSWORD`) and `BACKOFFICE_SECRET_KEY`. Never commit `.env`; it's in `.gitignore`.
+Keep `MCP_DB_PASSWORD` free of single quotes.
+
+### 3. Start everything
+
+```bash
+docker compose up -d --build
+docker compose ps          # all six services should show "healthy"
+```
+
+On first start the database creates its tables and the MCP server's read-only user automatically.
+
+### 4. Load starting data
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r backoffice/requirements.txt
+python backoffice/db/seed.py      # Admin user, user types, 2 branches, sample stock
+```
+
+Products come from the Product API. Stock is ours: the seed adds a little, and
+staff add the rest through the Backoffice.
+
+### 5. Use it
+
+1. **Backoffice:** http://localhost:8002. Sign in as `Admin` with your `ADMIN_PASSWORD`,
+   then create a staff user for a branch.
+2. Sign in as that user and **add stock**. SKUs must exist in the Product API
+   (for example `HB-LAP-1001`, `HB-KBD-4101`).
+3. **Chat:** http://localhost:8080. Ask *"Which branch has stock of HB-LAP-1001?"*.
+   The first answer is slower while Ollama loads the model.
+
+Stop with `docker compose down`. Add `-v` only to delete all database data and start fresh.
+
+> **Developer shortcut:** to test the MCP tools without entering stock by hand, load
+> `product_mcp_server/db/test_stock.sql` (3 branches, 14 stock rows with real SKUs, safe to
+> run more than once). See [product_mcp_server/README.md](product_mcp_server/README.md).
+
+## What each role can do
+
+| Role | Can | Can't |
+| --- | --- | --- |
+| Admin | List, create, modify and soft-delete users; change passwords and branches | Touch stock |
+| Common user (manager, staff) | View, add and remove stock for their own branch | Manage users or other branches |
+| Anonymous visitor | Ask the chat about products, stock and where to buy | Change anything |
+
+All checks run on the server: a wrong role gets 403. Stock can never go below 0.
+
+## Repository structure
+
+```text
+HBntory/
+├── ai_service/           AI Query Service: ADK agent and its tests
+├── backoffice/           Backoffice app, database schema, seed script and tests
+├── client_web/           Public chat page and nginx config
+├── product_mcp_server/   MCP server, read-only user script, test stock
+├── docs/                 Project documentation
+├── db.Dockerfile         Database image: schema + read-only user
+├── docker-compose.yml    Runs every service together
+└── .env.example          Settings template (copy to .env)
+```
+
+Each component has its own README with full details:
+
+| README | Covers |
+| --- | --- |
+| [backoffice/README.md](backoffice/README.md) | Database setup, roles, routes, tests, upgrading an existing database |
+| [product_mcp_server/README.md](product_mcp_server/README.md) | The six tools, error codes, security, test results |
+| [ai_service/README.md](ai_service/README.md) | Ollama setup per OS, GPU check, AI settings |
+| [client_web/README.md](client_web/README.md) | Chat panel behaviour, request flow, UI tests |
+
+## Testing
+
+| What | Command |
+| --- | --- |
+| Backoffice unit tests | `cd backoffice && python -m unittest discover -s tests -v` |
+| Website proxy checks (Compose running) | `python3 -m unittest discover -s ai_service/tests -p test_web_proxy.py -v` |
+| MCP tools by hand | `npx @modelcontextprotocol/inspector`, then connect to `http://localhost:8001/mcp` (Streamable HTTP) |
+| Read-only user is locked | `docker compose exec db psql -U hbntory_readonly -d hbntory -c "SELECT * FROM users;"` gives permission denied |
+| Whole system | Add stock as a staff user in the Backoffice, then ask the chat *"Which branches have HB-LAP-1001?"*; the answer should include the stock you added |
+
+## Security
+
+- Passwords hashed with **Argon2id**; sessions via Flask-Login; CSRF-protected forms
+- Role checks on the server for every request
+- The MCP server reads the database as a **read-only user** limited to `branches` and `branch_stock`
+- Parameterised SQL everywhere; product identifiers checked against an allow-list
+- Secrets only in `.env`, never in Git
+- Every service bound to `127.0.0.1`; containers run as non-root users
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `docker: command not found` in WSL | Turn on WSL integration in Docker Desktop and restart the terminal |
+| `backoffice` won't start | Set `BACKOFFICE_SECRET_KEY` in `.env` |
+| Chat says model not found | Run `ollama pull qwen3.5:4b` where Ollama is installed |
+| Chat can't reach Ollama | See the Ollama network settings in [ai_service/README.md](ai_service/README.md) |
+| Stock answers are empty | Run the seed (step 4) and add stock through the Backoffice (step 5) |
+| `role "hbntory_readonly" does not exist`, or a missing column | The database predates a schema change: `docker compose down -v`, then start again and reseed |
+| `pip` says "externally managed environment" | Install `python3-full`, delete `.venv` and create it again |
+| MCP Inspector gives a `stripVTControlCharacters` error | Use a newer Node.js: `nvm install --lts && nvm use --lts` |
+
+## Team
+
+- **Aladar Apponyi:** Backoffice and database
+- **Lucas Fisher:** Product API setup, Product MCP Server, Docker setup
+- **Tyren Howarth:** AI Query Service and client web interface
+
+Holberton School project.
