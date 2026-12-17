@@ -53,10 +53,10 @@ The PostgreSQL database holds four tables, defined in backoffice/db/schema.sql. 
 | --- | --- | --- |
 | branches | branch\_id, branch\_name | Names are unique. Seeded by seed.py. |
 | user\_types | user\_type\_id, type\_name | admin, manager, staff |
-| users | user\_id, username, password\_hash, user\_type\_id, branch\_id, deleted\_at | Usernames are unique. Passwords hashed with Argon2id. Every user has a branch. deleted\_at marks a soft-deleted user who can no longer sign in; usernames are not reused. |
+| users | user\_id, username, password\_hash, user\_type\_id, branch\_id, deleted\_at | Usernames are unique. Passwords hashed with Argon2id. Common users (manager, staff) have a branch; the admin has none (branch\_id is NULL), enforced by a trigger. deleted\_at marks a soft-deleted user who can no longer sign in; usernames are not reused. |
 | branch\_stock | branch\_id, sku, quantity, updated\_at | One row per branch and SKU (primary key). Quantity can never be negative: a CHECK constraint in the database, plus validation in the Backoffice. updated\_at is set automatically by a trigger. |
 
-**Open against the spec:** the spec has one admin and common users only, and only common users belong to a branch. The schema has three user types, but the code treats manager and staff alike as common users (decision 16), so it behaves like the spec. Every user, including the admin, still needs a branch.
+**Open against the spec:** the spec has one admin and common users only, and only common users belong to a branch. The schema has three user types, but the code treats manager and staff alike as common users (decision 16), so it behaves like the spec. As in the spec, only common users belong to a branch (decision 19).
 
 The Backoffice connects with the read-write user (POSTGRES\_USER). The MCP server connects with a read-only user (MCP\_DB\_USER), created by product\_mcp\_server/db/02-mcp-readonly-user.sh, which may only SELECT from branches and branch\_stock. It can't see users or change any data.
 

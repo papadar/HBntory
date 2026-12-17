@@ -1,11 +1,13 @@
 """Login and logout."""
+import math
+
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from flask import Blueprint, redirect, render_template, request, session, url_for
+from flask import Blueprint, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy import select
 
-from . import db_session
+from . import db_session, ratelimit
 from .models import User
 
 bp = Blueprint("auth", __name__)
@@ -42,8 +44,20 @@ def login():
     status = 200
 
     if request.method == "POST":
-        username = request.form.get("username", "").strip()
+        # Usernames are stored in lowercase, so "Admin" and "admin" are the same account.
+        username = request.form.get("username", "").strip().lower()
         password = request.form.get("password", "")
+
+        # Checked before the password, so a limited client gets no answer about it at all.
+        wait = ratelimit.retry_after(username)
+        if wait:
+            minutes = math.ceil(wait / 60)
+            error = (f"Too many failed sign-in attempts. Try again in "
+                     f"{minutes} minute{'s' if minutes != 1 else ''}.")
+            response = make_response(render_template("login.html", error=error, next_url=next_url), 429)
+            response.headers["Retry-After"] = str(wait)
+            return response
+
         user = None
         if username and password and len(password) <= MAX_PASSWORD_LENGTH:
             user = db_session.scalar(
@@ -54,11 +68,13 @@ def login():
             if hasher.check_needs_rehash(user.password_hash):
                 user.password_hash = hasher.hash(password)
                 db_session.commit()
+            ratelimit.clear_failures(username)
             session.clear()  # fresh session on login
             login_user(user)
             session.permanent = True
             return redirect(next_url or url_for("main.index"))
 
+        ratelimit.record_failure(username)
         error = "Invalid username or password."
         status = 401
 

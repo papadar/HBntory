@@ -50,7 +50,8 @@ def _password_error(password, confirm):
 
 
 def _username_taken(username, except_user_id=None):
-    # Case-insensitive, and soft-deleted users keep their names reserved.
+    # Soft-deleted users keep their names reserved. lower() on both sides still matters for
+    # any row written before usernames were forced to lowercase.
     query = select(User.user_id).where(func.lower(User.username) == username.lower())
     if except_user_id is not None:
         query = query.where(User.user_id != except_user_id)
@@ -80,7 +81,7 @@ def _common_user(user_id):
 @admin_required
 def create():
     view = "create-user"
-    username = request.form.get("username", "").strip()
+    username = request.form.get("username", "").strip().lower()  # stored in lowercase
     password = request.form.get("password", "")
     user_type = _common_type(_int("user_type_id"))
     branch_id = _int("branch_id")
@@ -117,7 +118,7 @@ def modify():
     view = "modify-user"
     user = _common_user(_int("user_id"))
     user_type = _common_type(_int("user_type_id"))
-    username = request.form.get("username", "").strip()
+    username = request.form.get("username", "").strip().lower()  # stored in lowercase
 
     if user is None:
         return _fail(view, "Choose a user.")

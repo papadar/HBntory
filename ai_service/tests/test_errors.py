@@ -67,7 +67,7 @@ class VerificationTests(IsolatedAsyncioTestCase):
                                                          {"sku": "HB-OLD-0001", "quantity": 2}]}
             await after(SimpleNamespace(name="get_stock_by_branch"), {}, self.ctx, {"structuredContent": result})
         listing.run_async.assert_awaited_once()
-        reply = panel.present_response("answer", "Branch stock", "", [], self.ctx)["panel"]
+        reply = panel.present_response("answer", "Branch stock", "", self.ctx)["panel"]
         self.assertIn("| Geelong | Monitor (HB-MON-2102) | 5 |", reply["message"])
         self.assertIn("| Melbourne CBD | HB-OLD-0001 | 2 |", reply["message"])
 
@@ -77,7 +77,7 @@ class VerificationTests(IsolatedAsyncioTestCase):
         after = panel.record_results(SimpleNamespace(get_tools=AsyncMock(return_value=[listing])))
         result = {"branch_name": "Geelong", "products": [{"sku": self.valid["sku"], "quantity": 5}]}
         await after(SimpleNamespace(name="get_stock_by_branch"), {}, self.ctx, {"structuredContent": result})
-        reply = panel.present_response("answer", "Branch stock", "", [], self.ctx)["panel"]
+        reply = panel.present_response("answer", "Branch stock", "", self.ctx)["panel"]
         self.assertEqual(reply["status"], "answer")
         self.assertIn("| Geelong | HB-MON-2102 | 5 |", reply["message"])
 
@@ -88,7 +88,7 @@ class VerificationTests(IsolatedAsyncioTestCase):
         plan = {"order": items, "branches_with_everything": ["Geelong"],
                 "suggested_branches": [], "items_not_available": []}
         panel.remember_products(self.order, {"items": items}, self.ctx, {"structuredContent": plan})
-        reply = panel.present_response("answer", "Your order", "", [], self.ctx)["panel"]
+        reply = panel.present_response("answer", "Your order", "", self.ctx)["panel"]
         self.assertEqual(reply["summary"], "2 × Monitor")
         self.assertIn("| Geelong | Monitor (HB-MON-2102) | 2 |", reply["message"])
 
@@ -97,7 +97,7 @@ class VerificationTests(IsolatedAsyncioTestCase):
         result = await self.before(self.stock, {"sku": "hb-fake-9999"}, self.ctx)
         self.assertIsNotNone(result)
         panel.remember_products(self.stock, {}, self.ctx, result)
-        reply = panel.present_response("answer", "0 stock", "0", [], self.ctx)["panel"]
+        reply = panel.present_response("answer", "0 stock", "0", self.ctx)["panel"]
         self.assertEqual(reply["status"], "clarification")
         self.assertEqual(reply["reason"], "invalid_input")
         self.assertIn("HB-FAKE-9999", reply["message"])

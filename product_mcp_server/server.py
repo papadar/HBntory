@@ -99,8 +99,8 @@ def list_products(search: str = "", include_discontinued: bool = False) -> dict:
                 "unit_price": product["unit_price"],
                 "currency": product["currency"],
             })
-        params["offset"] += data["limit"]
-        if params["offset"] >= data["count"]:
+        params["offset"] += len(data["results"])  # what was received; "limit": 0 would never advance
+        if not data["results"] or params["offset"] >= data["count"]:
             break
 
     return {"count": len(products), "products": products}
