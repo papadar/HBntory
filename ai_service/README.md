@@ -5,10 +5,9 @@ collection plans for the [web client](../client_web/README.md). It runs
 independently of the Backoffice. Anyone can ask a question. The assistant has
 read-only access to inventory.
 
-**Local verification on 16 December 2026** — All 48 AI service tests passed.
-The four [example questions](#supported-questions) also returned the expected
-results through the local website. This setup is for development and the
-team demonstration.
+For local development and demonstrations, start with the
+[example questions](#supported-questions). See [tests and development](#tests-and-development)
+to run the checks on your own machine.
 
 ## Start the service
 
@@ -17,9 +16,12 @@ Ollama on the host. The `ai-service` container runs Google's Agent Development
 Kit (ADK), LiteLLM and the Model Context Protocol (MCP) client. Ollama runs
 the model on the host.
 
-1. For a new checkout, copy [`.env.example`](../.env.example) to `.env` and
-   set the database and MCP passwords, `ADMIN_PASSWORD` and `BACKOFFICE_SECRET_KEY`.
-   Keep existing credentials if you already have a working database.
+1. For a new checkout, follow the [root setup instructions](../README.md#2-settings)
+   to copy [`.env.example`](../.env.example) to `.env` and set
+   `POSTGRES_PASSWORD`, `MCP_DB_PASSWORD`, `ADMIN_PASSWORD` and
+   `BACKOFFICE_SECRET_KEY`. Avoid single quotes in `MCP_DB_PASSWORD` because
+   the database setup script inserts it into a quoted SQL string. Keep existing
+   credentials if you already have a working database.
 2. Start Ollama and download the default model once with `ollama pull qwen3.5:4b`.
    If you set `OLLAMA_MODEL`, download that model instead.
 3. Start the stack and check its status.
@@ -30,8 +32,9 @@ docker compose ps
 ```
 
 On an empty database volume, Compose initialises the schema and the MCP
-database role. Follow the [sample data instructions](../backoffice/README.md#setup)
-to load branches and stock separately.
+database role. Follow [Load starting data](../README.md#4-load-starting-data)
+to create the admin account, branches and sample stock. Running the seed
+again leaves existing rows and quantities unchanged.
 
 Open [the inventory assistant](http://localhost:8080) and try a question below.
 The first response may take longer while Ollama loads the model. On the host,
@@ -63,7 +66,7 @@ at lookup time. It does not reserve products or guarantee the fewest trips.
 Web client → Nginx → ADK agent (my_agent)
                        ├─ LiteLLM → Ollama on the host
                        └─ Product MCP Server
-                            ├─ Product API → catalogue, details and prices
+                            ├─ REST GET → Product API → catalogue, details and prices
                             └─ PostgreSQL → branches and stock quantities
 ```
 
@@ -96,14 +99,16 @@ the old context. See
 
 - [`agent.py`](my_agent/agent.py) configures the model, limits the agent to
   inventory tools and directs it to decline unrelated questions.
-- [`panel.py`](my_agent/panel.py) records tool results for the current turn.
-  For “I need 2 keyboards”, the assistant can offer catalogue-backed model
-  choices while keeping the requested quantity. A final inventory answer
-  requires a successful inventory lookup during that turn.
-- [`errors.py`](my_agent/errors.py) checks for invalid quantities and
-  unsupported actions. If a branch lookup fails because the name is unknown,
-  the service requests available branch names. It also verifies unfamiliar
-  SKUs before stock checks to distinguish unknown products from sold-out items.
+- [`errors.py`](my_agent/errors.py) recognises invalid counts and requests
+  such as reservations or stock edits. The service can return those errors
+  before calling Ollama. It also maps inventory tool failures to messages
+  the customer can act on.
+- [`panel.py`](my_agent/panel.py) checks unfamiliar SKUs with `get_product`
+  before stock lookups so an unknown code does not look like a sold-out item.
+  When a branch lookup reports an unknown name, the panel requests valid
+  names from `list_branches`. For “6 laptops” it uses the Laptops category
+  to exclude backpacks, chargers and sleeves. A request for “laptop chargers”
+  still searches for chargers.
 - [`orders.py`](my_agent/orders.py) checks positive whole quantities and
   verifies that the plan covers every submitted line. Separate order lookups
   can trigger a combined check. An incomplete plan produces an error.
@@ -111,11 +116,20 @@ the old context. See
   stock tables. If the optional catalogue lookup for branch stock fails,
   verified quantities and SKUs remain visible.
 
-The model still interprets free text and corrections. The order checks can
-verify only the lines the model sends to the tool. Review the summary when
-testing a complex order.
+The model in Ollama interprets inventory questions and corrections and selects
+the tools. Once it retrieves matching models or a simple single-branch listing,
+the panel can show the choices or stock table without another model call.
+A final inventory answer requires a successful lookup in the current turn.
+The order checks can verify only the lines the model sends to the tool.
+Review the summary when testing a complex order.
 
 ### Responses and errors
+
+The agent supplies `status`, `message` and `summary` to `present_response`.
+The optional `choice_skus` list is for product clarifications. The service
+checks product buttons against the catalogue and ignores extra SKUs on
+final answers. A missing required field or empty message can still trigger
+a formatting retry.
 
 The local `present_response` tool returns a `panel` object. Its `status`
 controls whether the website requests a reply or shows a final result.
@@ -128,10 +142,13 @@ shows the corresponding labels.
 | --- | --- | --- |
 | Verified result, including a shortage | `answer` | — |
 | Missing model, quantity or branch | `clarification` | — |
-| Unknown SKU, invalid identifier or invalid quantity | `clarification` | `invalid_input` |
+| Unknown SKU or branch reported by a lookup, invalid identifier or invalid quantity | `clarification` | `invalid_input` |
 | Stock edits, reservations, shipment dates or unrelated questions | `unavailable` | `unsupported` |
 | Failed lookup, timeout or unverifiable plan | `unavailable` | `service_error` |
 
+A verified stock result or collection plan takes precedence over a model
+response marked `unavailable`. The service renders the verified data and
+returns `answer`. Finding a branch name alone doesn't verify its stock.
 A failed required lookup remains a failure for that turn. The next reply
 starts a fresh check. If the model returns plain text, the service can reuse
 a verified order or make another model call to classify the response. This
@@ -205,9 +222,10 @@ is occupied, check for a standalone MCP server. For lookup failures, inspect
 
 ### Python development outside Docker
 
-The tests simulate inventory tool responses and run without Docker or Ollama.
-Use your existing virtual environment or create one with Python 3.12 to match
-the [Dockerfile](Dockerfile). Skip the first command if `.venv` already exists.
+The panel and error tests simulate inventory tool responses and run without
+Docker or Ollama. Use your existing virtual environment or create one with
+Python 3.12 to match the [Dockerfile](Dockerfile). Skip the first command if
+`.venv` already exists.
 
 ```bash
 python3.12 -m venv .venv
@@ -226,8 +244,13 @@ OLLAMA_BASE_URL=http://localhost:11434 MCP_SERVER_URL=http://localhost:8001/mcp 
   adk api_server --port 8000 --allow_origins http://127.0.0.1:5500 --reload_agents ai_service
 ```
 
-For full integration, use the [web client tests](../client_web/README.md#verification)
-with Compose. Rebuild after agent or dependency changes with
+With Compose running, use `python -m unittest discover -s ai_service/tests -v`
+to include the two Nginx proxy tests. Set `WEB_TEST_PORT` to match a custom
+`WEB_PORT`. The proxy tests create and delete sessions without asking the
+model a question. For an end-to-end check with Ollama, follow the
+[web client manual checks](../client_web/README.md#manual-checks).
+
+Rebuild after agent or dependency changes with
 `docker compose up -d --build ai-service`. For environment changes, run
 `docker compose up -d`. Stop the stack with `docker compose down` to keep the
 database and session volumes. Native Ollama runs separately.
