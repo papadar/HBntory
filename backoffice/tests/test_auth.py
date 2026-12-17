@@ -65,7 +65,7 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(self.client.get("/session-user").json, {"username": None})
         self.login()
         result = self.client.get("/session-user")
-        self.assertEqual(result.json, {"username": "Admin"})
+        self.assertEqual(result.json, {"username": "admin"})
         self.assertTrue(result.cache_control.no_store)
         self.client.post("/logout")
         self.assertEqual(self.client.get("/session-user").json, {"username": None})
