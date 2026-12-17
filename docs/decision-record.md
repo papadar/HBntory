@@ -26,6 +26,7 @@ The team has agreed eighteen decisions for HBntory so far. Each one is set out b
 | 16 | User roles | Admin, or common user (manager and staff are both treated as common) |
 | 17 | Branches | Seeded only, not managed in the Backoffice |
 | 18 | Stock rows at 0 | Kept, never deleted; quantity can't go below 0 |
+| 19 | Admin's branch | Admin has none (NULL); common users must have one, enforced by a trigger |
 
 ## 1. Team ownership
 
@@ -184,9 +185,7 @@ The team has agreed eighteen decisions for HBntory so far. Each one is set out b
 
 **Main benefit:** it behaves exactly as the spec's two roles (one admin, common users), enforced on the server, while leaving room to give managers extra rights later.
 
-**Trade-off:** the manager and staff types currently do the same thing, which may confuse a reviewer comparing the schema to the spec. Every user, including the admin, must have a branch\_id; the admin's branch is never used.
-
-**Still open:** whether to simplify to a single common role, and whether to make branch\_id optional for the admin.
+**Trade-off:** the manager and staff types currently do the same thing, which may confuse a reviewer comparing the schema to the spec. **Still open:** whether to simplify to a single common role. (The admin's branch is settled in decision 19.)
 
 ## 17. Branches
 
@@ -204,11 +203,18 @@ The team has agreed eighteen decisions for HBntory so far. Each one is set out b
 
 **Trade-off:** branch\_stock keeps rows for products a branch may never restock.
 
+## 19. The admin has no branch
+
+**Option selected:** users.branch\_id is optional. It is NULL for the admin and required for every common user (manager, staff). A trigger on users (check\_user\_branch) enforces both rules on every insert and update, because a CHECK constraint can't read the user's type from user\_types. Migration 002 applies this to existing databases.
+
+**Main benefit:** the data matches the spec: only common users belong to a branch, and the admin can't be accidentally tied to one.
+
+**Trade-off:** the rule lives in a trigger rather than a plain constraint, and it relies on the admin type being named 'admin'. Renaming that row in user\_types would make the trigger treat the admin as a common user.
+
 ## Open decisions
 
 These still need a team decision and will be added to this record once agreed.
 
 - [ ] User roles: keep manager and staff as two common roles, or simplify to one to match the spec (see decision 16)
-- [ ] Whether the admin needs a branch (users.branch\_id is currently required for every user)
 - [ ] Whether database seeding runs automatically (currently seed.py is run by hand)
 - [ ] Check-in schedule and date of the first full end-to-end test

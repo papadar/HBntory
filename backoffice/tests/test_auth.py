@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app import create_app
-from app.models import Base, Branch, User, UserType
+from app.models import Base, User, UserType
 
 PASSWORD = "correct horse battery staple"
 
@@ -22,11 +22,11 @@ class LoginTests(unittest.TestCase):
         )
         Base.metadata.create_all(engine)
         with Session(engine) as s:
-            branch, admin = Branch(branch_name="Geelong"), UserType(type_name="admin")
-            s.add_all([branch, admin])
+            admin = UserType(type_name="admin")
+            s.add(admin)
             s.flush()
             s.add(User(username="admin", password_hash=PasswordHasher().hash(PASSWORD),
-                       user_type_id=admin.user_type_id, branch_id=branch.branch_id))
+                       user_type_id=admin.user_type_id))
             s.commit()
         app = create_app({"SECRET_KEY": "test", "TESTING": True, "WTF_CSRF_ENABLED": False}, engine)
         self.client = app.test_client()

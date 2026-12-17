@@ -21,6 +21,21 @@ class UserManagementTests(AppTestCase):
             self.assertNotIn(label, page)
         self.assertIn("alice", page)
 
+    # --- admin has no branch (spec) ---
+    def test_admin_has_no_branch(self):
+        self.assertIsNone(self.user("admin").branch_id)
+        page = self.admin.get("/").data.decode()
+        self.assertIn("<strong>admin</strong>\n       (admin).", page)  # no branch after the type
+        self.assertIn("<td>admin</td>\n                    <td>admin</td>\n                    <td>-</td>", page)
+        self.assertNotIn('data-branch_id="None"', page)
+
+    def test_admin_cannot_be_given_a_branch(self):
+        admin = self.user("admin")
+        response = self.admin.post("/users/branch", follow_redirects=True, data={
+            "user_id": admin.user_id, "branch_id": self.melbourne})
+        self.assertIn(b"Choose a user", response.data)
+        self.assertIsNone(self.user("admin").branch_id)
+
     # --- create / assign branch ---
     def test_create_user_in_a_branch(self):
         self.assertIn(b"Created user carol", self.create().data)

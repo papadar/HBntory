@@ -39,11 +39,12 @@ class User(UserMixin, Base):
     username: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str]
     user_type_id: Mapped[int] = mapped_column(ForeignKey("user_types.user_type_id"))
-    branch_id: Mapped[int] = mapped_column(ForeignKey("branches.branch_id"))
+    # None for the admin, set for every common user (enforced by a trigger in db/schema.sql).
+    branch_id: Mapped[int | None] = mapped_column(ForeignKey("branches.branch_id"), default=None)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
     user_type: Mapped[UserType] = relationship()
-    branch: Mapped[Branch] = relationship()
+    branch: Mapped[Branch | None] = relationship()
 
     @validates("username")
     def _lowercase_username(self, _key, value):
