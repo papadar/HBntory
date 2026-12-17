@@ -6,7 +6,7 @@ Design documents for the project. Setup and usage instructions are in the
 | Document | What it covers |
 | --- | --- |
 | [Architecture](architecture.md) | The six services and who owns them, how they communicate, the data model, how the AI reaches product and stock data, design principles, and MVP status |
-| [Decision record](decision-record.md) | The 18 technical decisions, each with the option chosen, its benefit, its trade-off and alternatives, plus the decisions still open |
+| [Decision record](decision-record.md) | The 19 technical decisions, each with the option chosen, its benefit, its trade-off and alternatives, plus the decisions still open |
 
 ## Diagrams
 

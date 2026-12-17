@@ -59,14 +59,13 @@ def main():
 
         # PasswordHasher uses Argon2id by default and salts each hash.
         password_hash = PasswordHasher().hash(admin_password)
+        # The admin has no branch (branch_id stays NULL), as in the spec.
         conn.execute(
-            "INSERT INTO users "
-            "(username, password_hash, user_type_id, branch_id) "
-            "SELECT 'admin', %s, t.user_type_id, b.branch_id "  # usernames are lowercase
-            "FROM user_types t, branches b "
-            "WHERE t.type_name = 'admin' AND b.branch_name = %s "
+            "INSERT INTO users (username, password_hash, user_type_id) "
+            "SELECT 'admin', %s, user_type_id "  # usernames are lowercase
+            "FROM user_types WHERE type_name = 'admin' "
             "ON CONFLICT (username) DO NOTHING",
-            (password_hash, BRANCHES[0]),
+            (password_hash,),
         )
 
     print("Seed complete.")

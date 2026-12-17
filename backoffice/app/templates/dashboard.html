@@ -11,7 +11,7 @@
     <select id="user_id" name="user_id" class="user-select" required>
         {% for u in list %}
         <option value="{{ u.user_id }}" data-username="{{ u.username }}"
-                data-user_type_id="{{ u.user_type_id }}" data-branch_id="{{ u.branch_id }}">
+                data-user_type_id="{{ u.user_type_id }}" data-branch_id="{{ u.branch_id or '' }}">
             {{ u.username }}{% if u.user_id == current_user.user_id %} (you){% endif %}
         </option>
         {% endfor %}
@@ -45,7 +45,7 @@
 <main class="home-main">
     <h1>Backoffice</h1>
     <p class="page-intro">Signed in as <strong>{{ current_user.username }}</strong>
-       ({{ current_user.user_type.type_name }}, {{ current_user.branch.branch_name }}).</p>
+       ({{ current_user.user_type.type_name }}{% if current_user.branch %}, {{ current_user.branch.branch_name }}{% endif %}).</p>
 
     {% for category, message in get_flashed_messages(with_categories=true) %}
     <p class="flash flash-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
@@ -72,7 +72,7 @@
                 <tr{% if not u.is_active %} class="muted-row"{% endif %}>
                     <td>{{ u.username }}</td>
                     <td>{{ u.user_type.type_name }}</td>
-                    <td>{{ u.branch.branch_name }}</td>
+                    <td>{{ u.branch.branch_name if u.branch else "-" }}</td>
                     <td>{% if u.is_active %}Active{% else %}Deleted {{ when(u.deleted_at, "date") }}{% endif %}</td>
                 </tr>
                 {% endfor %}

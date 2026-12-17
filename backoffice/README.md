@@ -32,11 +32,16 @@ run more than once. From the repository root:
 ```bash
 docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < backoffice/db/migrations/001_lowercase_usernames_and_login_failures.sql
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backoffice/db/migrations/002_admin_without_branch.sql
 ```
 
 `001` converts existing usernames to lowercase (the seeded `Admin` becomes `admin`) and
 adds the `login_failures` table. It stops without changing anything if two usernames
 differ only by case.
+
+`002` makes `users.branch_id` optional, clears the admin's branch, and adds a trigger so the
+admin can never have a branch and a manager or staff user can never be without one.
 
 ## Web app (login)
 
@@ -97,7 +102,8 @@ matching fields and confirm button below it.
 **Admin** (cannot touch stock): List users, Create user, Modify user (username and
 type), Change password, Change branch, Delete user. Delete is a soft delete: the row
 stays with `deleted_at` set, the user can't sign in, and the username stays reserved.
-Admin accounts are listed but can't be modified, moved or deleted from the page.
+Admin accounts are listed but can't be modified, moved or deleted from the page. As in the
+spec, the admin has no branch (shown as `-` in the list).
 
 **Common users** (manager, staff): View stock (SKU, item name, quantity, last updated), Add stock, Remove stock.
 Item names are read from the Product API when the page loads and are never stored; if a name can't be
