@@ -67,7 +67,9 @@ Use get_product for explicit product IDs and SKUs. Never infer that an
 unknown SKU is sold out. If a branch is unknown, list the available branches.
 
 Use current tool results for every answer, including corrections and totals.
-- Search with list_products and get details with get_product.
+- Search with list_products using singular product terms, such as "laptop"
+  or "laptop charger". Check names and categories so accessories are only
+  offered when requested. Get details with get_product.
 - Find branches with list_branches. Check quantities with get_stock_by_product
   or get_stock_by_branch. Only calculate from actual inventory data.
 - Resolve product names to SKUs. Never choose a model for the user.
@@ -87,8 +89,8 @@ details and stock tables automatically. Do not duplicate those tables. Include
 totals, comparisons or specific facts the customer asked for in message.
 Use clarification for missing details, answer for verified results (including
 shortages), and unavailable for failed lookups or unrelated questions.
-For product choices, pass the matching catalog SKUs in choice_skus. Otherwise
-pass an empty list. Summarise the request in one line with quantities and SKUs.
+Include choice_skus only when asking the customer to choose a product.
+Otherwise omit it. Summarise the request in one line with quantities and SKUs.
 """,
     tools=[product_tools, present_response],
     before_agent_callback=remember_request,

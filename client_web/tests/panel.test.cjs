@@ -175,7 +175,7 @@ test('panel clarification, corrections, reset, cancellation, safe formatting and
         assert.equal(await evaluate("document.querySelector('#input-hint').textContent"), 'Logged in as: TyrenTest');
         await click('[data-prompt]');
         assert.equal(runs.length, 0, 'prompt chip must not submit');
-        assert.match(await evaluate("document.querySelector('#question').value"), /product X/);
+        assert.equal(await evaluate("document.querySelector('#question').value"), await evaluate("document.querySelector('[data-prompt]').dataset.prompt"));
         if (process.env.PANEL_SCREENSHOT_DIR) {
             const shot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }, sessionId);
             fs.writeFileSync(path.join(process.env.PANEL_SCREENSHOT_DIR, 'homepage-desktop.png'), Buffer.from(shot.data, 'base64'));
