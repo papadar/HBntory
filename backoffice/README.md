@@ -5,7 +5,7 @@
 | File | Purpose |
 | --- | --- |
 | `db/schema.sql` | Tables, indexes and trigger |
-| `db/seed.py` | Development data: `admin` user, 2 branches, sample stock |
+| `db/seed.py` | Development data: `admin` user, 2 branches, stock for every Product API product |
 | `db/migrations/` | Changes for databases created from an older `schema.sql` |
 | `db/queries.sql` | Reference stock queries (not run automatically) |
 
@@ -14,7 +14,7 @@
 Run from the repository root.
 
 1. Copy `.env.example` to `.env` and set the passwords.
-2. Start the database: `docker compose up -d db`
+2. Start the database and Product API: `docker compose up -d db product-api`
 3. Create a venv: `python3 -m venv .venv` 
 4. Activate venv: `source .venv/bin/activate`
 5. Install dependencies: `pip install -r backoffice/requirements.txt`

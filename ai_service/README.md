@@ -44,22 +44,20 @@ context. Check each presentation machine separately.
 
 ## Supported questions
 
-The [development seed](../backoffice/db/seed.py) gives Geelong and Melbourne
-CBD five units each of `HB-MON-2102` and `HB-KBD-4101`. It adds no laptop
-stock. The Product API still lists laptops in the catalogue. Stock added
-through the Backoffice or the optional MCP test data changes the results.
+These examples use the [development seed](../backoffice/db/seed.py). The
+quantities describe freshly seeded data. Answers reflect current stock.
 
 | Ask the assistant | Expected result with sample stock |
 | --- | --- |
-| Where can I buy 6 laptops | Choose between the Holberton Student Laptop 14 and 16. With only the seed data, either selection leaves a shortfall of 6. |
-| Which branches have HB-MON-2102 in stock and how many? | Geelong and Melbourne CBD each have 5 monitors, for a total of 10. |
-| What products are in stock in Geelong? | Geelong has 5 units each of Mechanical Keyboard EN and 24 inch Compact Monitor. |
-| Where can I collect 3 HB-MON-2102, 2 HB-KBD-4101 and 4 HB-LAP-1001? | One branch can supply the monitors and keyboards. The laptop shortfall is 4. |
+| Which branches have HB-LAP-1001 in stock and how many? | Melbourne CBD has 9 and Geelong has 8, for a total of 17. |
+| Which branches have HB-MON-2102 in stock and how many? | Melbourne CBD has 1. Geelong carries it but is sold out. |
+| What products are in stock in Geelong? | Geelong has 36 products in stock, including both laptops. |
+| Where can I collect 3 HB-MON-2102, 2 HB-KBD-4101 and 4 HB-LAP-1001? | One branch can supply the keyboards and laptops. Only 1 monitor is in stock, so the monitor shortfall is 2. |
 | Give me details about HB-KBD-4101. | The catalogue entry for Mechanical Keyboard EN, including its price, description and supplier when available. |
 
-For a split collection, ask **Where can I collect 7 HB-MON-2102 and 4 HB-LAP-1001?**
-With the same data, the plan assigns 5 monitors to one branch and 2 to the other.
-The shortage table lists the 4 laptops separately. A plan describes availability
+For a split collection, ask **Where can I collect 12 HB-LAP-1001 and 2 HB-MON-2102?**
+With the same data, the plan assigns 9 laptops to Melbourne CBD and 3 to Geelong.
+The shortage table lists the monitors separately (2 wanted, 1 available). A plan describes availability
 at lookup time. It does not reserve products or guarantee the fewest trips.
 
 ## How the service gets its answers

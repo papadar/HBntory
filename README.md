@@ -78,11 +78,12 @@ On first start the database creates its tables and the MCP server's read-only us
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r backoffice/requirements.txt
-python backoffice/db/seed.py      # Admin user, user types, 2 branches, sample stock
+python backoffice/db/seed.py      # Admin user, user types, 2 branches, stock for every product
 ```
 
-Products come from the Product API. Stock is ours: the seed adds a little, and
-staff add the rest through the Backoffice.
+Products come from the Product API, so start it before seeding. Stock is ours: the seed
+gives every active product 1-10 units, leaves some products in stock at one branch only,
+and stocks at least 6 laptops. Staff change stock through the Backoffice.
 
 ### 5. Use it
 

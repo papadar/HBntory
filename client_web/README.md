@@ -119,11 +119,9 @@ text nodes. Raw HTML stays text.
 ### Manual checks
 
 Use **Start new question** or **Start over** between independent checks.
-The expected quantities below assume only the [development seed](../backoffice/db/seed.py).
-It adds keyboards and monitors to both branches. If staff have added laptops
-or loaded additional test stock, check the answers against the current
-inventory. See the [AI service examples](../ai_service/README.md#supported-questions)
-for more catalogue, stock and order queries.
+The expected quantities below assume freshly seeded stock. See the
+[AI service examples](../ai_service/README.md#supported-questions) for more
+catalogue, stock and order queries.
 
 | Try this | Check the result |
 | --- | --- |
@@ -131,7 +129,8 @@ for more catalogue, stock and order queries.
 | What products are available at Geelong? | The table shows the keyboard and monitor, with 5 of each. |
 | The **Try asking** question about the US president | The panel shows **Request not supported.** and explains the inventory scope. |
 | Give me details about HB-KBD-4101. | The main answer shows Mechanical Keyboard EN and its catalogue details. |
-| Where can I collect 7 HB-MON-2102 and 4 HB-LAP-1001? | Two branches supply 7 monitors in a 5 + 2 split. The laptop shortfall is 4. |
+| What products are in stock in Geelong? | The table lists 36 products, including both laptops. |
+| Where can I collect 12 HB-LAP-1001 and 2 HB-MON-2102? | Two branches supply 12 laptops in a 9 + 3 split. The monitor shortfall is 1. |
 | I need 2 keyboards. Which branches can supply them? | Select a model and check that the request keeps the quantity of 2. |
 | Which branches have HB-FAKE-9999 in stock? | The assistant asks for a corrected SKU or product name. |
 | I need 2.5 mechanical keyboards. | The assistant asks for a whole number of at least 1. |
