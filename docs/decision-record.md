@@ -4,7 +4,7 @@ Lucas, Aladar, Tyren · updated 16 Dec 2026
 
 ## Summary
 
-The team has agreed eighteen decisions for HBntory so far. Each one is set out below with the option chosen, its main benefit and its main trade-off.
+The team has agreed nineteen decisions for HBntory so far. Each one is set out below with the option chosen, its main benefit and its main trade-off.
 
 | # | Area | Decision |
 | --- | --- | --- |
@@ -217,4 +217,3 @@ These still need a team decision and will be added to this record once agreed.
 
 - [ ] User roles: keep manager and staff as two common roles, or simplify to one to match the spec (see decision 16)
 - [ ] Whether database seeding runs automatically (currently seed.py is run by hand)
-- [ ] Check-in schedule and date of the first full end-to-end test

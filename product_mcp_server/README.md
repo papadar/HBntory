@@ -149,7 +149,7 @@ then open **Tools → List Tools** (six tools). For list inputs, turn on
 
 ### Test cases and results
 
-Run 12–15 Dec 2026 against the Holberton Product API and `db/test_stock.sql`.
+Run 12–15 Dec 2026 against the Holberton Product API and `db/test_stock.sql`. With the stock from `seed.py` the quantities differ; the [AI service examples](../ai_service/README.md#supported-questions) use seeded stock.
 
 | Tool | Input | Expected and observed |
 | --- | --- | --- |
